@@ -69,7 +69,7 @@ function syncCheckboxes() {
   if (powerBar) powerBar.classList.toggle('off', !isEnabled);
   if (bodyControls) bodyControls.classList.toggle('off', !isEnabled);
   if (btnPower) btnPower.textContent = isEnabled ? 'ON' : 'OFF';
-  if (powerTitle) powerTitle.textContent = isEnabled ? 'MeetVanish Active' : 'MeetVanish Disabled';
+  if (powerTitle) powerTitle.textContent = isEnabled ? 'ExitFX Active' : 'ExitFX Disabled';
   if (powerSub) {
     powerSub.textContent = isEnabled
       ? 'Click OFF to pause all effects & ML (Ctrl+Shift+P)'

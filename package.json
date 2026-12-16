@@ -1,13 +1,13 @@
 {
-  "name": "meet-vanish",
-  "version": "1.4.0",
+  "name": "exitfx",
+  "version": "1.4.1",
   "description": "18 cinematic & anime video-call exit effects for Google Meet & WhatsApp Web — local GPU/CPU MediaPipe segmentation, hand gestures & SFX.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs && node scripts/serve.mjs",
     "watch": "node build.mjs --watch",
-    "pack:cws": "node build.mjs && rm -f meet-vanish-cws.zip && (cd dist && zip -r -9 ../meet-vanish-cws.zip .)"
+    "pack:cws": "node build.mjs && rm -f exitfx-cws.zip meet-vanish-cws.zip && (cd dist && zip -r -9 ../exitfx-cws.zip .)"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.4.0"

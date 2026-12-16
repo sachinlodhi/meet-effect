@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "MeetVanish — Exit Effects for Meet & WhatsApp",
-  "short_name": "MeetVanish",
-  "version": "1.4.0",
+  "name": "ExitFX — Exit Effects for Meet & WhatsApp",
+  "short_name": "ExitFX",
+  "version": "1.4.1",
   "description": "18 cinematic & anime video-call exit effects for Google Meet & WhatsApp Web — local GPU/CPU segmentation, gestures & SFX.",
   "homepage_url": "https://github.com/sachinlodhi/meet-effect",
   "icons": {
@@ -26,7 +26,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "MeetVanish Exit Effects",
+    "default_title": "ExitFX — Video Call Exit Effects",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",

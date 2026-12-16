@@ -1,4 +1,4 @@
-# Chrome Web Store & Edge Add-ons Submission Kit — MeetVanish v1.4.0
+# Chrome Web Store & Edge Add-ons Submission Kit — ExitFX v1.4.1
 
 Everything below is ready to **copy and paste directly** into the [Chrome Web Store Developer Console](https://chrome.google.com/webstore/devconsole) (and Microsoft Edge Add-ons).
 
@@ -12,15 +12,15 @@ Build a fresh store-ready `.zip` anytime with:
 npm run pack:cws
 ```
 
-Upload **`meet-vanish-cws.zip`** from the project root (manifest at archive root, ~15 MB, 100% local MV3 bundle).
+Upload **`exitfx-cws.zip`** from the project root (manifest at archive root, ~15 MB, 100% local MV3 bundle).
 
 ---
 
 ## 2. Store Listing Tab
 
-### Title (from `manifest.json`, 45 chars)
+### Title (from `manifest.json`, 41 chars)
 ```text
-MeetVanish — Exit Effects for Meet & WhatsApp
+ExitFX — Exit Effects for Meet & WhatsApp
 ```
 
 ### Summary (from `manifest.json`, 121 / 132 chars)
@@ -32,7 +32,7 @@ MeetVanish — Exit Effects for Meet & WhatsApp
 ```text
 Turn ordinary video-call sign-offs into unforgettable cinematic & anime exits — right inside Google Meet and WhatsApp Web.
 
-MeetVanish intercepts your local webcam feed in real time, separates your silhouette from your background using on-device MediaPipe AI, and lets you vanish into an empty room (or reappear with an animated entrance) using 18 handcrafted visual effects, procedural sound effects, and optional hand-gesture triggers.
+ExitFX intercepts your local webcam feed in real time, separates your silhouette from your background using on-device MediaPipe AI, and lets you vanish into an empty room (or reappear with an animated entrance) using 18 handcrafted visual effects, procedural sound effects, and optional hand-gesture triggers.
 
 ✨ 18 BUILT-IN VISUAL EXIT EFFECTS
 Cinema & Sci-Fi (8):
@@ -62,7 +62,7 @@ Anime Pack (10):
 • Animated Reappear Entrances: Snap, clap, hold an open palm, or press Ctrl+Shift+R to materialize back into frame.
 • Safe Hand-Gesture Triggers (Opt-In): Arm on demand so normal hand movements never trigger accidentally. Supports Finger Snap and upright 2-Finger Seal by default.
 • GPU, CPU & Zero-ML Lite Modes: Automatically detects your hardware and runs smoothly on GPU (WebGL), CPU-only laptops (MediaPipe XNNPACK), or Zero-ML Lite mode.
-• 1-Click Master ON / OFF Switch: Toggle MeetVanish OFF anytime from the popup, the draggable in-call HUD, or Ctrl+Shift+P for instant raw camera pass-through (0% ML overhead).
+• 1-Click Master ON / OFF Switch: Toggle ExitFX OFF anytime from the popup, the draggable in-call HUD, or Ctrl+Shift+P for instant raw camera pass-through (0% ML overhead).
 • Procedural WebAudio SFX: Built-in synthesized sound effects for every exit (optionally mixed into your call mic).
 • Optional Auto-Leave Call: Automatically clicks "Leave call" / "End call" right after your vanish finishes.
 • Built-In Interactive Test Studio: Preview and customize all 18 effects with a Demo Avatar or live webcam before joining any call.
@@ -77,7 +77,7 @@ All video segmentation, hand tracking, visual rendering, and audio synthesis hap
 • Ctrl+Shift+P — Master ON / OFF Bypass
 • Ctrl+Shift+H — Hide / Show Floating HUD
 
-Disclaimer: MeetVanish is an independent open-source extension and is not affiliated with, endorsed by, or sponsored by Google LLC (Google Meet) or Meta Platforms, Inc. (WhatsApp).
+Disclaimer: ExitFX is an independent open-source extension and is not affiliated with, endorsed by, or sponsored by Google LLC (Google Meet) or Meta Platforms, Inc. (WhatsApp).
 ```
 
 ### Category & Language
@@ -109,7 +109,7 @@ Upload these exact files from the `store/` directory:
 
 ### Single Purpose Description
 ```text
-MeetVanish applies real-time local visual exit effects, optional hand-gesture triggers, and synthesized sound effects to the user's webcam feed during Google Meet and WhatsApp Web video calls.
+ExitFX applies real-time local visual exit effects, optional hand-gesture triggers, and synthesized sound effects to the user's webcam feed during Google Meet and WhatsApp Web video calls.
 ```
 
 ### Permission Justifications
@@ -135,7 +135,7 @@ Required to inject the local canvas video-effect pipeline into getUserMedia vide
 
 ### Data Usage Disclosures
 - **Does your extension collect or use user data?**
-  - Leave **all** data-collection checkboxes **unchecked** (MeetVanish collects zero user data and sends zero network requests).
+  - Leave **all** data-collection checkboxes **unchecked** (ExitFX collects zero user data and sends zero network requests).
 - **Certify all three compliance declarations** (Limited Use / No selling / No creditworthiness or lending).
 - **Privacy Policy URL:**
 ```text
@@ -147,12 +147,12 @@ https://github.com/sachinlodhi/meet-effect/blob/main/PRIVACY.md
 ## 5. Reviewer Testing Instructions (Paste in "Notes for Reviewer" if asked)
 
 ```text
-No login or external account is required to test MeetVanish:
-1. Click the MeetVanish toolbar icon to open the popup.
+No login or external account is required to test ExitFX:
+1. Click the ExitFX toolbar icon to open the popup.
 2. Notice the Master ON/OFF switch at the top (turning it OFF adds an "OFF" badge and pauses all ML/effects).
 3. Click "Open Interactive Test Studio" at the bottom of the popup to open playground.html.
 4. Click "Demo Avatar" (no physical webcam required), pick any of the 18 effects on the right, and click "VANISH NOW" (or press Ctrl+Shift+1..0 / Alt+Shift+1..8), then "Reappear" (Ctrl+Shift+R).
-5. On https://meet.google.com or https://web.whatsapp.com, a draggable floating pill ("MeetVanish") appears on call pages (on WhatsApp Web it stays hidden until a video call starts) with the same 18 effects, Master ON/OFF toggle, and 3-second Clean Plate capture.
+5. On https://meet.google.com or https://web.whatsapp.com, a draggable floating pill ("ExitFX") appears on call pages (on WhatsApp Web it stays hidden until a video call starts) with the same 18 effects, Master ON/OFF toggle, and 3-second Clean Plate capture.
 ```
 
 ---
@@ -160,5 +160,5 @@ No login or external account is required to test MeetVanish:
 ## 6. Microsoft Edge Add-ons (Bonus — $0 Fee)
 
 1. Go to https://partner.microsoft.com/dashboard/microsoftedge
-2. Upload the exact same **`meet-vanish-cws.zip`**.
+2. Upload the exact same **`exitfx-cws.zip`**.
 3. Reuse the exact title, description, `PRIVACY.md` URL, `1280×800` screenshots, and `440×280` tile above.

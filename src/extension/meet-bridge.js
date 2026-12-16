@@ -308,7 +308,7 @@ import {
       e.preventDefault();
       const next = !config.enabled;
       saveAndSyncConfig({ enabled: next, gestureArmed: false });
-      showToast(next ? 'MeetVanish ENABLED' : 'MeetVanish DISABLED (Bypass Mode)');
+      showToast(next ? 'ExitFX ENABLED' : 'ExitFX DISABLED (Bypass Mode)');
       return;
     }
 
@@ -601,11 +601,11 @@ import {
     // Compact floating pill (draggable anywhere + click to expand!)
     const pill = document.createElement('button');
     pill.className = 'pill';
-    pill.title = 'Click to open MeetVanish • Drag to move • Ctrl+Shift+H to hide';
+    pill.title = 'Click to open ExitFX • Drag to move • Ctrl+Shift+H to hide';
     const pillDot = document.createElement('span');
     pillDot.className = 'dot';
     const pillLabel = document.createElement('span');
-    pillLabel.textContent = 'MeetVanish';
+    pillLabel.textContent = 'ExitFX';
     pill.append(pillDot, pillLabel);
     attachDrag(pill, () => {
       hudExpanded = !hudExpanded;
@@ -622,18 +622,18 @@ import {
     header.className = 'header';
     const title = document.createElement('div');
     title.className = 'title';
-    title.textContent = 'MeetVanish Director';
+    title.textContent = 'ExitFX Director';
     const headerActions = document.createElement('div');
     headerActions.className = 'header-actions';
     const powerBtn = document.createElement('button');
     powerBtn.className = 'power-btn';
     powerBtn.textContent = 'ON';
-    powerBtn.title = 'Disable / Enable MeetVanish completely (Ctrl+Shift+P)';
+    powerBtn.title = 'Disable / Enable ExitFX completely (Ctrl+Shift+P)';
     powerBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       const next = !config.enabled;
       saveAndSyncConfig({ enabled: next, gestureArmed: false });
-      showToast(next ? 'MeetVanish ENABLED' : 'MeetVanish DISABLED (Bypass Mode)');
+      showToast(next ? 'ExitFX ENABLED' : 'ExitFX DISABLED (Bypass Mode)');
     });
     const closeBtn = document.createElement('button');
     closeBtn.className = 'close-btn';
@@ -648,7 +648,7 @@ import {
 
     const disabledNote = document.createElement('div');
     disabledNote.className = 'disabled-note';
-    disabledNote.textContent = 'MeetVanish is OFF — 0% ML, gestures & hotkeys paused (Ctrl+Shift+P to resume)';
+    disabledNote.textContent = 'ExitFX is OFF — 0% ML, gestures & hotkeys paused (Ctrl+Shift+P to resume)';
     panel.appendChild(disabledNote);
 
     const deckBody = document.createElement('div');
@@ -973,7 +973,7 @@ import {
     // Pill indicator
     pillDot.className = 'dot';
     if (!isEnabled) {
-      pillLabel.textContent = 'MeetVanish • OFF';
+      pillLabel.textContent = 'ExitFX • OFF';
     } else if (latestState.phase === 'playing' || latestState.phase === 'vanished') {
       pillDot.classList.add('vanished');
       pillLabel.textContent = 'VANISHED • Snap/Palm to Return';
@@ -988,9 +988,9 @@ import {
       pillLabel.textContent = `${activeEf.shortName} • ARMED`;
     } else if (latestState.cameraHooked) {
       pillDot.classList.add('live');
-      pillLabel.textContent = `MeetVanish • ${activeEf.shortName}`;
+      pillLabel.textContent = `ExitFX • ${activeEf.shortName}`;
     } else {
-      pillLabel.textContent = 'MeetVanish';
+      pillLabel.textContent = 'ExitFX';
     }
 
     // Status badges
