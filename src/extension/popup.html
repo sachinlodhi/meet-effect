@@ -75,6 +75,10 @@
         font-size: 12px; padding: 5px 0;
       }
       input[type="checkbox"] { accent-color: #22c55e; width: 15px; height: 15px; cursor: pointer; }
+      select {
+        background: #182034; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.14);
+        border-radius: 7px; padding: 3px 6px; font-size: 11px;
+      }
     </style>
   </head>
   <body>
@@ -109,6 +113,15 @@
     <label class="row">
       <span>Hand gestures always-on</span>
       <input id="chkAlwaysHands" type="checkbox" />
+    </label>
+    <label class="row">
+      <span>Compute mode</span>
+      <select id="selCompute">
+        <option value="auto">Auto (GPU / CPU)</option>
+        <option value="gpu">GPU (WebGL)</option>
+        <option value="cpu">CPU (No GPU)</option>
+        <option value="lite">Lite (Zero ML)</option>
+      </select>
     </label>
 
     <div class="btn-row">

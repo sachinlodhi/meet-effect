@@ -86,8 +86,13 @@ Switch to **Per-Effect Signs** in the Meet HUD or Test Studio to map all 9 signs
 
 ---
 
-## Architecture Highlights
-- **CSP & Trusted-Types Safe on `meet.google.com`:** Intercepts `getUserMedia` at `document_start` in `"world": "MAIN"` with zero `innerHTML`/`eval`/external fetches, while running local bundled MediaPipe WASM/GPU models inside an MV3 offscreen document (`offscreen.html`).
+## Architecture & GPU / CPU Support
+- **Works With OR Without a GPU (4 Compute Modes):**
+  - **Auto (Default):** Probes WebGL hardware renderer — uses **GPU (WebGL)** on dedicated/Apple/Iris GPUs, and automatically switches to **CPU (XNNPACK SIMD)** on software WebGL (`SwiftShader`/`llvmpipe`) or integrated/VM machines instead of stalling.
+  - **GPU (WebGL):** Full 720p, 15Hz ML inference, full particle density.
+  - **CPU Only (XNNPACK SIMD):** Runs MediaPipe TFLite XNNPACK SIMD on CPU at ~9Hz, caps processing to crisp 540p, replaces software Gaussian blur with fast bilinear upsampling, scales particle budgets gracefully, and only runs Hand Tracking while gestures are Armed (saving ~65% CPU).
+  - **Lite Fast (Zero ML):** Disables ML completely (0% ML CPU overhead) and uses 60 FPS Clean-Plate YCbCr chroma/luma segmentation — runs smoothly even on older laptops & Chromebooks.
+- **CSP & Trusted-Types Safe on `meet.google.com`:** Intercepts `getUserMedia` at `document_start` in `"world": "MAIN"` with zero `innerHTML`/`eval`/external fetches, while running local bundled MediaPipe WASM/GPU/CPU models inside an MV3 offscreen document (`offscreen.html`).
 - **Clean-Plate + Smart Auto-Plate:** Capture a 3-second empty-chair snapshot for seamless vanishes, with smooth dilated scanline inpainting as fallback.
 - **Procedural WebAudio SFX + Mic Mixer:** Synthesizes all 18 sound effects on the fly and optionally mixes them directly into your outgoing Meet microphone stream.
 

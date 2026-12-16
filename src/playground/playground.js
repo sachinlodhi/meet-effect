@@ -7,6 +7,7 @@ import { EFFECTS, RANGER_COLORS, DEFAULT_CONFIG, EFFECT_MAP, GESTURE_GUIDE } fro
 import { RenderEngine } from '../shared/render-engine.js';
 import { SfxEngine } from '../shared/sfx-engine.js';
 import { DemoAvatarSource } from './demo-avatar.js';
+import { detectHardwareProfile, resolveComputeProfile } from '../shared/hardware.js';
 
 const stageCanvas = document.getElementById('stageCanvas');
 const badgeSource = document.getElementById('badgeSource');
@@ -46,6 +47,7 @@ const btnArmGesture = document.getElementById('btnArmGesture');
 const btnTestSfx = document.getElementById('btnTestSfx');
 const chkAlwaysOn = document.getElementById('chkAlwaysOn');
 const selGestureMode = document.getElementById('selGestureMode');
+const selComputeMode = document.getElementById('selComputeMode');
 const chkSfx = document.getElementById('chkSfx');
 const chkDebug = document.getElementById('chkDebug');
 
@@ -55,13 +57,23 @@ let webcamVideo = null;
 let webcamStream = null;
 let sourceMode = 'demo'; // 'demo' | 'webcam'
 
-// Local MediaPipe models (runs right in browser tab on GPU/CPU)
+// Local MediaPipe models (Auto GPU/CPU detection + live switching to CPU XNNPACK or Zero-ML Lite!)
+const hwProfile = detectHardwareProfile();
+let visionFileset = null;
 let segmenter = null;
 let handLandmarker = null;
 let mlReady = false;
 let mlDelegate = 'loading';
 let mlBusy = false;
 let lastMlTs = 0;
+
+function disposeStudioModels() {
+  try { if (segmenter) segmenter.close(); } catch (_) {}
+  try { if (handLandmarker) handLandmarker.close(); } catch (_) {}
+  segmenter = null;
+  handLandmarker = null;
+  mlReady = false;
+}
 
 function pickPersonMaskIndex(seg, masks) {
   if (!masks || masks.length === 0) return -1;
@@ -75,38 +87,62 @@ function pickPersonMaskIndex(seg, masks) {
   }
 }
 
-async function initMediaPipe() {
+async function initMediaPipe(computeMode = 'auto') {
+  const resolved = resolveComputeProfile(computeMode, hwProfile);
+
+  if (!resolved.useMl) {
+    disposeStudioModels();
+    mlReady = true;
+    mlDelegate = 'LITE';
+    badgeMl.textContent = 'Lite Chroma (0% ML)';
+    badgeMl.className = 'pill ok';
+    return;
+  }
+
+  const wantedDelegate = resolved.delegate; // 'GPU' | 'CPU'
+  if (segmenter && handLandmarker && mlReady && mlDelegate === wantedDelegate) {
+    return;
+  }
+
   try {
-    badgeMl.textContent = 'ML Loading...';
+    disposeStudioModels();
+    badgeMl.textContent = `Loading ${wantedDelegate}...`;
+    badgeMl.className = 'pill warn';
+
     const wasmBase = new URL('./wasm', window.location.href).href;
     const segUrl = new URL('./models/selfie_segmenter_landscape.tflite', window.location.href).href;
     const handUrl = new URL('./models/hand_landmarker.task', window.location.href).href;
 
-    const vision = await FilesetResolver.forVisionTasks(wasmBase);
+    if (!visionFileset) {
+      visionFileset = await FilesetResolver.forVisionTasks(wasmBase);
+    }
 
-    async function createWithFallback(factory) {
+    let finalDelegate = wantedDelegate;
+    async function createRunner(factory) {
+      if (wantedDelegate === 'CPU') {
+        finalDelegate = 'CPU';
+        return factory('CPU');
+      }
       try {
-        const inst = await factory('GPU');
-        mlDelegate = 'GPU';
-        return inst;
+        return await factory('GPU');
       } catch (e) {
-        console.warn('[Studio ML] GPU fallback to CPU:', e);
-        mlDelegate = 'CPU';
+        console.warn('[Studio ML] GPU fallback to CPU (XNNPACK):', e);
+        finalDelegate = 'CPU';
         return factory('CPU');
       }
     }
 
     const [seg, hand] = await Promise.all([
-      createWithFallback((delegate) =>
-        ImageSegmenter.createFromOptions(vision, {
+      createRunner((delegate) =>
+        ImageSegmenter.createFromOptions(visionFileset, {
           baseOptions: { modelAssetPath: segUrl, delegate },
           runningMode: 'VIDEO',
           outputConfidenceMasks: true,
           outputCategoryMask: false,
         })
       ),
-      createWithFallback((delegate) =>
-        HandLandmarker.createFromOptions(vision, {
+      createRunner((delegate) =>
+        HandLandmarker.createFromOptions(visionFileset, {
           baseOptions: { modelAssetPath: handUrl, delegate },
           runningMode: 'VIDEO',
           numHands: 2,
@@ -119,8 +155,9 @@ async function initMediaPipe() {
 
     segmenter = seg;
     handLandmarker = hand;
+    mlDelegate = finalDelegate;
     mlReady = true;
-    badgeMl.textContent = `ML ${mlDelegate}`;
+    badgeMl.textContent = finalDelegate === 'CPU' ? 'ML CPU (XNNPACK)' : 'ML GPU';
     badgeMl.className = 'pill ok';
   } catch (err) {
     console.error('[Studio ML] Init error:', err);
@@ -175,7 +212,11 @@ const engine = new RenderEngine({
         }
       }
 
-      if (engine.config.gestureEnabled && handLandmarker) {
+      const isCpu = engine.computeProfile.delegate === 'CPU';
+      const runHands =
+        engine.config.gestureEnabled &&
+        (!isCpu || engine.config.gestureArmed || engine.config.gestureAlwaysOn || engine.config.debugOverlay);
+      if (runHands && handLandmarker) {
         const hRes = handLandmarker.detectForVideo(mlCanvas, now);
         if (hRes && hRes.landmarks) {
           hands = hRes.landmarks;
@@ -195,7 +236,8 @@ const engine = new RenderEngine({
 window.__MEET_VANISH_STUDIO__ = {
   engine,
   demo,
-  getMlStatus: () => ({ mlReady, mlDelegate }),
+  initMediaPipe,
+  getMlStatus: () => ({ mlReady, mlDelegate, hwProfile }),
 };
 
 // ---- Source Switching ----
@@ -384,6 +426,13 @@ btnTestSfx.addEventListener('click', () => {
 
 chkAlwaysOn.addEventListener('change', () => engine.setConfig({ gestureAlwaysOn: chkAlwaysOn.checked }));
 selGestureMode.addEventListener('change', () => engine.setConfig({ gestureMode: selGestureMode.value }));
+if (selComputeMode) {
+  selComputeMode.addEventListener('change', () => {
+    const mode = selComputeMode.value;
+    engine.setConfig({ computeMode: mode });
+    initMediaPipe(mode);
+  });
+}
 chkSfx.addEventListener('change', () => engine.setConfig({ sfxEnabled: chkSfx.checked }));
 chkDebug.addEventListener('change', () => engine.setConfig({ debugOverlay: chkDebug.checked }));
 
@@ -481,6 +530,7 @@ function syncUi(state) {
   chkSfx.checked = Boolean(cfg.sfxEnabled);
   chkDebug.checked = Boolean(cfg.debugOverlay);
   selGestureMode.value = cfg.gestureMode || 'safe-triggers';
+  if (selComputeMode) selComputeMode.value = cfg.computeMode || 'auto';
 }
 
 // Update mock Meet clock

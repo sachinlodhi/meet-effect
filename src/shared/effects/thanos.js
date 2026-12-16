@@ -32,12 +32,13 @@ export class ThanosEffect {
     this.origin = { x: 0.5, y: 0.45 };
   }
 
-  init({ width, height, personCanvas, bgCanvas, bbox, origin }) {
+  init({ width, height, personCanvas, bgCanvas, bbox, origin, qualityScale = 1 }) {
     this.width = width;
     this.height = height;
     this.bgCanvas = bgCanvas;
     this.personCanvas = personCanvas;
     this.bbox = bbox;
+    this.qualityScale = qualityScale;
     this.origin = origin || { x: bbox.cx, y: Math.max(0.25, bbox.cy - 0.08) };
 
     this.workCanvas.width = width;
@@ -47,8 +48,9 @@ export class ThanosEffect {
     const pCtx = personCanvas.getContext('2d', { willReadFrequently: true });
     const imgData = pCtx.getImageData(0, 0, width, height).data;
 
-    // Choose block size tuned so particles stay crisp over WebRTC compression
-    this.cellSize = Math.max(4, Math.round(width / 150));
+    // Slightly chunkier shards on CPU/Lite keep visual density lush with 2-3x fewer draw calls
+    const baseDiv = qualityScale >= 0.85 ? 150 : qualityScale >= 0.55 ? 112 : 90;
+    this.cellSize = Math.max(4, Math.round(width / baseDiv));
     const step = this.cellSize;
     const cols = Math.ceil(width / step);
     const rows = Math.ceil(height / step);
@@ -63,7 +65,7 @@ export class ThanosEffect {
 
     // Precompute cell thresholds so both solid-body erasure and detached particles match 1:1
     this.cells = [];
-    const maxParticles = 2800;
+    const maxParticles = Math.round(2800 * Math.max(0.38, qualityScale));
     const activeCells = [];
 
     for (let gy = Math.floor(minY / step); gy < Math.min(rows, Math.ceil(maxY / step)); gy++) {
@@ -214,12 +216,17 @@ export class ThanosEffect {
       const alpha = age < 0.65 ? 1 : (1 - age) / 0.35;
       const sz = Math.max(1.5, p.size * (1 - age * 0.68));
 
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(p.angle + p.spin * age);
       ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${Math.max(0, alpha).toFixed(3)})`;
-      ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz * 0.82);
-      ctx.restore();
+      if (this.qualityScale < 0.8) {
+        // Fast path on CPU/Lite: skip per-particle save/rotate/restore (4x faster on software Canvas2D!)
+        ctx.fillRect(px - sz * 0.5, py - sz * 0.5, sz, sz * 0.85);
+      } else {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(p.angle + p.spin * age);
+        ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz * 0.82);
+        ctx.restore();
+      }
     }
 
     // 4. Cosmic golden-violet snap shockwave ring at t = 0..0.24

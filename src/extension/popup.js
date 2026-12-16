@@ -6,6 +6,7 @@ const meetStatus = document.getElementById('meetStatus');
 const chkAutoLeave = document.getElementById('chkAutoLeave');
 const chkSfx = document.getElementById('chkSfx');
 const chkAlwaysHands = document.getElementById('chkAlwaysHands');
+const selCompute = document.getElementById('selCompute');
 const btnFire = document.getElementById('btnFire');
 const btnPlate = document.getElementById('btnPlate');
 const btnReset = document.getElementById('btnReset');
@@ -51,11 +52,15 @@ function syncCheckboxes() {
   chkAutoLeave.checked = Boolean(config.autoLeave);
   chkSfx.checked = Boolean(config.sfxEnabled);
   chkAlwaysHands.checked = Boolean(config.gestureAlwaysOn);
+  if (selCompute) selCompute.value = config.computeMode || 'auto';
 }
 
 chkAutoLeave.addEventListener('change', () => updateConfig({ autoLeave: chkAutoLeave.checked }));
 chkSfx.addEventListener('change', () => updateConfig({ sfxEnabled: chkSfx.checked }));
 chkAlwaysHands.addEventListener('change', () => updateConfig({ gestureAlwaysOn: chkAlwaysHands.checked }));
+if (selCompute) {
+  selCompute.addEventListener('change', () => updateConfig({ computeMode: selCompute.value }));
+}
 
 btnFire.addEventListener('click', () => {
   if (activeMeetTabId != null) {

@@ -10,7 +10,7 @@ export class BeamEffect {
     this.goldCtx = this.goldSilhouette.getContext('2d');
   }
 
-  init({ width, height, personCanvas, bgCanvas, bbox }) {
+  init({ width, height, personCanvas, bgCanvas, bbox, qualityScale = 1 }) {
     this.width = width;
     this.height = height;
     this.personCanvas = personCanvas;
@@ -36,7 +36,7 @@ export class BeamEffect {
     const pCtx = personCanvas.getContext('2d', { willReadFrequently: true });
     const img = pCtx.getImageData(0, 0, width, height).data;
     this.sparkles = [];
-    const targetCount = 460;
+    const targetCount = Math.round(460 * Math.max(0.45, qualityScale));
     const minX = Math.floor(bbox.minX * width);
     const maxX = Math.ceil(bbox.maxX * width);
     const minY = Math.floor(bbox.minY * height);

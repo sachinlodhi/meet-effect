@@ -309,6 +309,7 @@ export const DEFAULT_CONFIG = {
   sfxIntoMic: true,
   sfxLocalPreview: true,
   sfxVolume: 0.75,
+  computeMode: 'auto', // 'auto' | 'gpu' | 'cpu' | 'lite'
   gestureEnabled: true,
   gestureArmed: false,
   gestureAlwaysOn: false,

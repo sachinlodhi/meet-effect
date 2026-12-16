@@ -54,11 +54,16 @@ import { SfxEngine } from '../shared/sfx-engine.js';
       mlInFlightSince = now;
       try {
         const dataUrl = mlCanvas.toDataURL('image/jpeg', 0.72);
+        const isCpuMode = engine.computeProfile.delegate === 'CPU';
+        const handsActive =
+          engine.config.gestureEnabled &&
+          (!isCpuMode || engine.config.gestureArmed || engine.config.gestureAlwaysOn || engine.config.debugOverlay);
         postToBridge({
           type: 'ML_FRAME',
           dataUrl,
+          computeMode: engine.config.computeMode || 'auto',
           runSegmentation: Boolean(engine.config.mlSegmentation),
-          runHands: Boolean(engine.config.gestureEnabled),
+          runHands: Boolean(handsActive),
         });
       } catch (_) {
         mlInFlight = false;

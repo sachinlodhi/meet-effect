@@ -9,7 +9,7 @@ export class BlackHoleEffect {
     this.orbitSparks = [];
   }
 
-  init({ width, height, personCanvas, bgCanvas, bbox }) {
+  init({ width, height, personCanvas, bgCanvas, bbox, qualityScale = 1 }) {
     this.width = width;
     this.height = height;
     this.personCanvas = personCanvas;
@@ -22,7 +22,8 @@ export class BlackHoleEffect {
     // Pre-sample colorful body chunks that spiral & spaghettify into the event horizon!
     const pCtx = personCanvas.getContext('2d', { willReadFrequently: true });
     const img = pCtx.getImageData(0, 0, width, height).data;
-    const step = Math.max(8, Math.round(width / 82));
+    const stepDiv = qualityScale >= 0.85 ? 82 : qualityScale >= 0.55 ? 60 : 48;
+    const step = Math.max(8, Math.round(width / stepDiv));
     this.chunks = [];
 
     for (let y = Math.floor(bbox.minY * height); y < Math.ceil(bbox.maxY * height); y += step) {

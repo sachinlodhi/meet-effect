@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, EFFECT_MAP } from './constants.js';
 import { SegmentationManager } from './segmentation.js';
 import { GestureDetector } from './gesture-detector.js';
 import { createEffect } from './effects/index.js';
+import { detectHardwareProfile, resolveComputeProfile } from './hardware.js';
 
 export class RenderEngine {
   constructor(options = {}) {
@@ -37,6 +38,9 @@ export class RenderEngine {
 
     this.segmentation = new SegmentationManager();
     this.gestures = new GestureDetector();
+    this.hwProfile = detectHardwareProfile();
+    this.computeProfile = resolveComputeProfile(this.config.computeMode, this.hwProfile);
+    this.segmentation.useMaskBlur = this.computeProfile.useMaskBlur;
 
     this.source = null; // HTMLVideoElement or HTMLCanvasElement
     this.running = false;
@@ -60,7 +64,7 @@ export class RenderEngine {
 
     // Telemetry & ML throttling
     this.lastMlSendMs = 0;
-    this.mlIntervalMs = 66; // ~15Hz ML updates
+    this.mlIntervalMs = this.computeProfile.mlIntervalMs;
     this.lastHands = [];
     this.lastGestureState = { detected: null, label: null, progress: 0, handsCount: 0 };
     this.fps = 0;
@@ -70,7 +74,19 @@ export class RenderEngine {
   }
 
   setConfig(partial) {
+    const prevMode = this.config.computeMode;
     this.config = { ...this.config, ...partial };
+    if (partial.computeMode !== undefined && partial.computeMode !== prevMode) {
+      this.computeProfile = resolveComputeProfile(this.config.computeMode, this.hwProfile);
+      this.mlIntervalMs = this.computeProfile.mlIntervalMs;
+      this.segmentation.useMaskBlur = this.computeProfile.useMaskBlur;
+      if (!this.computeProfile.useMl) {
+        this.segmentation.hasMlMask = false;
+        this.lastHands = [];
+        this.lastGestureState = { detected: null, label: null, progress: 0, handsCount: 0 };
+      }
+      this._syncResolution();
+    }
     if (!this.config.gestureArmed && !this.config.gestureAlwaysOn) {
       this.gestures.reset();
     }
@@ -86,17 +102,23 @@ export class RenderEngine {
     if (!this.source) return;
     const sw = this.source.videoWidth || this.source.width || 0;
     const sh = this.source.videoHeight || this.source.height || 0;
-    if (sw > 0 && sh > 0 && (sw !== this.width || sh !== this.height)) {
-      // Cap canvas at 1280x720 for buttery 60fps performance & clean Meet encoding
-      const scale = Math.min(1, 1280 / sw, 720 / sh);
-      this.width = Math.max(320, Math.round(sw * scale));
-      this.height = Math.max(180, Math.round(sh * scale));
+    if (sw > 0 && sh > 0) {
+      const maxW = this.computeProfile ? this.computeProfile.maxWidth : 1280;
+      const maxH = this.computeProfile ? this.computeProfile.maxHeight : 720;
+      const scale = Math.min(1, maxW / sw, maxH / sh);
+      const nextW = Math.max(320, Math.round(sw * scale));
+      const nextH = Math.max(180, Math.round(sh * scale));
 
-      this.outputCanvas.width = this.width;
-      this.outputCanvas.height = this.height;
-      this.liveCanvas.width = this.width;
-      this.liveCanvas.height = this.height;
-      this.segmentation.resize(this.width, this.height);
+      if (nextW !== this.width || nextH !== this.height) {
+        this.width = nextW;
+        this.height = nextH;
+
+        this.outputCanvas.width = this.width;
+        this.outputCanvas.height = this.height;
+        this.liveCanvas.width = this.width;
+        this.liveCanvas.height = this.height;
+        this.segmentation.resize(this.width, this.height);
+      }
     }
   }
 
@@ -202,7 +224,8 @@ export class RenderEngine {
     }
 
     // Ensure mask is fresh before freezing the cutout
-    this.segmentation.stepIdle(this.liveCanvas, this.config.mlSegmentation);
+    const useMlSeg = Boolean(this.config.mlSegmentation && this.computeProfile.useMl);
+    this.segmentation.stepIdle(this.liveCanvas, useMlSeg);
 
     const bgCanvas = this.segmentation.buildBackgroundSnapshot(this.liveCanvas);
     const personCanvas = document.createElement('canvas');
@@ -219,6 +242,7 @@ export class RenderEngine {
       liveFrameCanvas: this.liveCanvas,
       bbox: { ...this.segmentation.bbox },
       origin,
+      qualityScale: this.computeProfile.qualityScale,
       config: this.config,
     });
 
@@ -284,9 +308,10 @@ export class RenderEngine {
       }
     }
 
-    // 3. Dispatch downscaled ML frame when idle or delaying
+    // 3. Dispatch downscaled ML frame when idle or delaying (skipped completely in Lite mode!)
     if (
       (this.phase === 'idle' || this.phase === 'delay') &&
+      this.computeProfile.useMl &&
       this.onMlFrameNeeded &&
       (this.config.mlSegmentation || this.config.gestureEnabled) &&
       now - this.lastMlSendMs >= this.mlIntervalMs
@@ -328,7 +353,8 @@ export class RenderEngine {
       }
     } else {
       // Idle: pass live camera frame straight through!
-      this.segmentation.stepIdle(this.liveCanvas, this.config.mlSegmentation);
+      const useMlSeg = Boolean(this.config.mlSegmentation && this.computeProfile.useMl);
+      this.segmentation.stepIdle(this.liveCanvas, useMlSeg);
       ctx.drawImage(this.liveCanvas, 0, 0, this.width, this.height);
 
       if (this.config.debugOverlay) {
@@ -403,6 +429,7 @@ export class RenderEngine {
       plateCountdownSec: remMs > 0 ? Math.ceil(remMs / 1000) : 0,
       fps: this.fps,
       resolution: `${this.width}x${this.height}`,
+      computeProfile: this.computeProfile,
       gesture: this.lastGestureState,
       config: this.config,
     };

@@ -1,8 +1,6 @@
 // Offscreen ML Engine — Runs completely inside extension origin (zero Google Meet CSP issues!).
-// Loads local bundled MediaPipe Selfie Segmenter + Hand Landmarker on GPU (with CPU auto-fallback).
+// Supports Auto (hardware GPU detection), GPU (WebGL), CPU (XNNPACK SIMD), and Lite (Zero-ML)!
 
-// MediaPipe's C++/WASM runtime writes normal INFO/WARNING diagnostics to stderr (console.error),
-// which Chrome surfaces as red extension "Errors" badges. Route benign MediaPipe C++ info logs to console.info.
 const _origConsoleError = console.error.bind(console);
 console.error = (...args) => {
   const first = typeof args[0] === 'string' ? args[0] : '';
@@ -18,17 +16,21 @@ console.error = (...args) => {
 };
 
 import { FilesetResolver, ImageSegmenter, HandLandmarker } from '@mediapipe/tasks-vision';
+import { detectHardwareProfile, resolveComputeProfile } from '../shared/hardware.js';
 
+const hwProfile = detectHardwareProfile();
+let visionFileset = null;
 let segmenter = null;
 let handLandmarker = null;
+let activeDelegate = null; // 'GPU' | 'CPU' | 'LITE' | null
+let desiredComputeMode = 'auto';
 let initPromise = null;
-let delegateUsed = 'initializing';
 let lastTimestamp = 0;
+let activePorts = new Set();
 
 const MASK_W = 128;
 const MASK_H = 72;
 
-// Scratch canvas to decode incoming 256x144 JPEG frames
 const frameCanvas = document.createElement('canvas');
 frameCanvas.width = 256;
 frameCanvas.height = 144;
@@ -43,46 +45,83 @@ function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
-async function initModels() {
-  if (initPromise) return initPromise;
+function broadcastStatus(mlReady, delegate, error = null) {
+  for (const p of activePorts) {
+    try {
+      p.postMessage({ type: 'ML_STATUS', mlReady, delegate, error });
+    } catch (_) {}
+  }
+}
+
+function disposeModels() {
+  try { if (segmenter) segmenter.close(); } catch (_) {}
+  try { if (handLandmarker) handLandmarker.close(); } catch (_) {}
+  segmenter = null;
+  handLandmarker = null;
+  activeDelegate = null;
+}
+
+async function ensureModels(computeMode = desiredComputeMode) {
+  desiredComputeMode = computeMode || 'auto';
+  const resolved = resolveComputeProfile(desiredComputeMode, hwProfile);
+
+  if (!resolved.useMl) {
+    disposeModels();
+    activeDelegate = 'LITE';
+    broadcastStatus(true, 'LITE');
+    return true;
+  }
+
+  const wantedDelegate = resolved.delegate; // 'GPU' or 'CPU'
+  if (segmenter && handLandmarker && activeDelegate === wantedDelegate) {
+    return true;
+  }
+
+  if (initPromise) {
+    await initPromise;
+    if (activeDelegate === wantedDelegate) return true;
+  }
 
   initPromise = (async () => {
+    disposeModels();
+    broadcastStatus(false, `loading ${wantedDelegate}...`);
+
     const wasmPath = chrome.runtime.getURL('wasm');
     const segModelPath = chrome.runtime.getURL('models/selfie_segmenter_landscape.tflite');
     const handModelPath = chrome.runtime.getURL('models/hand_landmarker.task');
 
-    const vision = await FilesetResolver.forVisionTasks(wasmPath);
+    if (!visionFileset) {
+      visionFileset = await FilesetResolver.forVisionTasks(wasmPath);
+    }
 
-    async function createWithFallback(createFn) {
+    let finalDelegate = wantedDelegate;
+
+    async function createRunner(factory) {
+      if (wantedDelegate === 'CPU') {
+        finalDelegate = 'CPU';
+        return factory('CPU');
+      }
       try {
-        const res = await createFn('GPU');
-        delegateUsed = 'GPU';
-        return res;
+        return await factory('GPU');
       } catch (gpuErr) {
-        console.warn('[MeetVanish ML] GPU delegate unavailable, falling back to CPU:', gpuErr);
-        delegateUsed = 'CPU';
-        return createFn('CPU');
+        console.warn('[MeetVanish ML] GPU delegate unavailable, falling back to CPU (XNNPACK):', gpuErr);
+        finalDelegate = 'CPU';
+        return factory('CPU');
       }
     }
 
     const [seg, hand] = await Promise.all([
-      createWithFallback((delegate) =>
-        ImageSegmenter.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: segModelPath,
-            delegate,
-          },
+      createRunner((delegate) =>
+        ImageSegmenter.createFromOptions(visionFileset, {
+          baseOptions: { modelAssetPath: segModelPath, delegate },
           runningMode: 'VIDEO',
           outputConfidenceMasks: true,
           outputCategoryMask: false,
         })
       ),
-      createWithFallback((delegate) =>
-        HandLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: handModelPath,
-            delegate,
-          },
+      createRunner((delegate) =>
+        HandLandmarker.createFromOptions(visionFileset, {
+          baseOptions: { modelAssetPath: handModelPath, delegate },
           runningMode: 'VIDEO',
           numHands: 2,
           minHandDetectionConfidence: 0.52,
@@ -94,14 +133,20 @@ async function initModels() {
 
     segmenter = seg;
     handLandmarker = hand;
-    console.log('[MeetVanish ML] Ready! Delegate:', delegateUsed);
+    activeDelegate = finalDelegate;
+    console.log(`[MeetVanish ML] Ready! Delegate: ${activeDelegate} (HW: ${hwProfile.renderer})`);
+    broadcastStatus(true, activeDelegate);
     return true;
-  })().catch((err) => {
-    console.error('[MeetVanish ML] Initialization failed:', err);
-    delegateUsed = 'error';
-    initPromise = null;
-    throw err;
-  });
+  })()
+    .catch((err) => {
+      console.error('[MeetVanish ML] Initialization failed:', err);
+      activeDelegate = 'error';
+      broadcastStatus(false, 'error', String(err));
+      throw err;
+    })
+    .finally(() => {
+      initPromise = null;
+    });
 
   return initPromise;
 }
@@ -134,11 +179,24 @@ function pickPersonMaskIndex(seg, masks) {
 }
 
 async function processFrame(msg) {
+  if (msg.computeMode && msg.computeMode !== desiredComputeMode) {
+    await ensureModels(msg.computeMode);
+  }
+  if (activeDelegate === 'LITE') {
+    return {
+      type: 'ML_RESULT',
+      maskBase64: null,
+      maskWidth: MASK_W,
+      maskHeight: MASK_H,
+      hands: [],
+      mlReady: true,
+      delegate: 'LITE',
+    };
+  }
   if (!segmenter || !handLandmarker) {
-    await initModels();
+    await ensureModels(desiredComputeMode);
   }
 
-  // Decode dataUrl -> ImageBitmap -> draw onto 256x144 canvas
   const res = await fetch(msg.dataUrl);
   const blob = await res.blob();
   const bmp = await createImageBitmap(blob);
@@ -150,7 +208,6 @@ async function processFrame(msg) {
   frameCtx.drawImage(bmp, 0, 0);
   bmp.close();
 
-  // Strictly monotonic timestamp required by MediaPipe VIDEO mode
   const now = Math.max(lastTimestamp + 1, Math.floor(performance.now()));
   lastTimestamp = now;
 
@@ -193,37 +250,38 @@ async function processFrame(msg) {
     maskHeight: MASK_H,
     hands,
     mlReady: true,
-    delegate: delegateUsed,
+    delegate: activeDelegate,
   };
 }
 
-// Move listener registration BEFORE announcing readiness so background/bridge can connect cleanly
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'meet-vanish-ml') return;
 
+  activePorts.add(port);
   let busy = false;
   let disconnected = false;
 
   port.onDisconnect.addListener(() => {
     void chrome.runtime.lastError;
     disconnected = true;
+    activePorts.delete(port);
   });
 
-  // Announce readiness once loaded
-  initModels()
-    .then(() => {
-      if (!disconnected) {
-        port.postMessage({ type: 'ML_STATUS', mlReady: true, delegate: delegateUsed });
-      }
-    })
-    .catch((err) => {
-      if (!disconnected) {
-        port.postMessage({ type: 'ML_STATUS', mlReady: false, error: String(err) });
-      }
-    });
+  if (activeDelegate) {
+    port.postMessage({ type: 'ML_STATUS', mlReady: activeDelegate !== 'error', delegate: activeDelegate });
+  } else {
+    ensureModels(desiredComputeMode).catch(() => {});
+  }
 
   port.onMessage.addListener(async (msg) => {
-    if (!msg || msg.type !== 'FRAME' || busy || disconnected) return;
+    if (!msg || disconnected) return;
+
+    if (msg.type === 'SET_COMPUTE_MODE') {
+      ensureModels(msg.computeMode || 'auto').catch(() => {});
+      return;
+    }
+
+    if (msg.type !== 'FRAME' || busy) return;
     busy = true;
     try {
       const result = await processFrame(msg);
@@ -238,6 +296,5 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-// Announce listener readiness to background.js immediately, then pre-warm models
 chrome.runtime.sendMessage({ type: 'OFFSCREEN_READY' }).catch(() => {});
-initModels().catch(() => {});
+ensureModels('auto').catch(() => {});

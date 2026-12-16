@@ -14,12 +14,13 @@ export class CrowsEffect {
     this.feathers = [];
   }
 
-  init({ width, height, personCanvas, bgCanvas, bbox }) {
+  init({ width, height, personCanvas, bgCanvas, bbox, qualityScale = 1 }) {
     this.width = width;
     this.height = height;
     this.personCanvas = personCanvas;
     this.bgCanvas = bgCanvas;
     this.bbox = bbox;
+    this.qualityScale = qualityScale;
 
     const minX = Math.floor(bbox.minX * width);
     const maxX = Math.ceil(bbox.maxX * width);
@@ -51,9 +52,10 @@ export class CrowsEffect {
     const img = pCtx.getImageData(0, 0, width, height).data;
 
     // 1. Dark billowing genjutsu ink-smoke clouds erupting as you turn into crows
+    const smokeCount = Math.round(22 * Math.max(0.5, qualityScale));
     this.smoke = [];
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+    for (let i = 0; i < smokeCount; i++) {
+      const a = (i / smokeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
       const dist = Math.max(width * 0.08, (maxX - minX) * (0.25 + Math.random() * 0.65));
       this.smoke.push({
         x0: cx + (Math.random() - 0.5) * (maxX - minX) * 0.65,
@@ -70,9 +72,11 @@ export class CrowsEffect {
     //    - 20 Background distant flock
     //    - 24 Midground swirling storm bursting out of your silhouette
     //    - 8 GIANT Foreground swoopers flying directly toward & right past the camera lens!
+    const mainCrowTarget = Math.round(44 * Math.max(0.5, qualityScale));
+    const bgCrowCut = Math.round(20 * Math.max(0.5, qualityScale));
     this.crows = [];
     let attempts = 0;
-    while (this.crows.length < 44 && attempts < 500) {
+    while (this.crows.length < mainCrowTarget && attempts < 500) {
       attempts++;
       const x = minX + Math.random() * Math.max(10, maxX - minX);
       const y = minY + Math.random() * Math.max(10, maxY - minY);
@@ -80,7 +84,7 @@ export class CrowsEffect {
       const iy = Math.min(height - 1, Math.max(0, Math.floor(y)));
       if (img[(iy * width + ix) * 4 + 3] < 65 && attempts < 340) continue;
 
-      const isBg = this.crows.length < 20;
+      const isBg = this.crows.length < bgCrowCut;
       const dx = x - cx;
       const dy = y - cy;
       const baseAng = Math.atan2(dy - height * 0.15, dx + (Math.random() - 0.5) * 110);
@@ -124,9 +128,10 @@ export class CrowsEffect {
       });
     }
 
-    // 3. 85 Dark obsidian feathers fluttering dramatically through the room
+    // 3. Dark obsidian feathers fluttering dramatically through the room
+    const featherCount = Math.round(85 * Math.max(0.45, qualityScale));
     this.feathers = [];
-    for (let i = 0; i < 85; i++) {
+    for (let i = 0; i < featherCount; i++) {
       this.feathers.push({
         x0: cx + (Math.random() - 0.5) * width * 0.85,
         y0: Math.random() * height * 0.72,

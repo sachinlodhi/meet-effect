@@ -59,6 +59,11 @@ import {
     config = { ...config, ...partial };
     sendToMain({ type: 'SET_CONFIG', config });
     safeSendMessage({ type: 'SET_CONFIG', config: partial });
+    if (partial.computeMode !== undefined && mlPort) {
+      try {
+        mlPort.postMessage({ type: 'SET_COMPUTE_MODE', computeMode: config.computeMode });
+      } catch (_) {}
+    }
     renderHudState();
   }
 
@@ -71,6 +76,9 @@ import {
 
       const port = chrome.runtime.connect({ name: 'meet-vanish-ml' });
       mlPort = port;
+      try {
+        port.postMessage({ type: 'SET_COMPUTE_MODE', computeMode: config.computeMode || 'auto' });
+      } catch (_) {}
 
       port.onMessage.addListener((msg) => {
         if (!msg) return;
@@ -154,6 +162,7 @@ import {
           mlPort.postMessage({
             type: 'FRAME',
             dataUrl: msg.dataUrl,
+            computeMode: msg.computeMode || config.computeMode || 'auto',
             runSegmentation: msg.runSegmentation,
             runHands: msg.runHands,
           });
@@ -178,8 +187,14 @@ import {
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg) return false;
     if (msg.type === 'CONFIG_UPDATED' && msg.config) {
+      const prevCompute = config.computeMode;
       config = { ...config, ...msg.config };
       sendToMain({ type: 'SET_CONFIG', config });
+      if (config.computeMode !== prevCompute && mlPort) {
+        try {
+          mlPort.postMessage({ type: 'SET_COMPUTE_MODE', computeMode: config.computeMode });
+        } catch (_) {}
+      }
       renderHudState();
       return false;
     }
@@ -647,6 +662,31 @@ import {
     gModeRow.append(gModeLbl, gModeSel);
     toggles.appendChild(gModeRow);
 
+    // Compute profile selector (Auto / GPU / CPU XNNPACK / Lite No-ML)
+    const cModeRow = document.createElement('div');
+    cModeRow.className = 'toggle-row';
+    const cModeLbl = document.createElement('span');
+    cModeLbl.textContent = 'Compute mode';
+    const cModeSel = document.createElement('select');
+    cModeSel.className = 'select';
+    for (const [val, txt] of [
+      ['auto', 'Auto (GPU/CPU)'],
+      ['gpu', 'GPU (WebGL)'],
+      ['cpu', 'CPU (No GPU)'],
+      ['lite', 'Lite (Zero ML)'],
+    ]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = txt;
+      cModeSel.appendChild(opt);
+    }
+    cModeSel.addEventListener('change', () => {
+      saveAndSyncConfig({ computeMode: cModeSel.value });
+      showToast(`Switched compute mode to ${cModeSel.options[cModeSel.selectedIndex].text}`);
+    });
+    cModeRow.append(cModeLbl, cModeSel);
+    toggles.appendChild(cModeRow);
+
     const logSw = makeSwitchRow('Anime substitution log', () => {
       saveAndSyncConfig({ animeDropLog: !config.animeDropLog });
     });
@@ -696,6 +736,7 @@ import {
       sfxSw,
       alwaysGestureSw,
       gModeSel,
+      cModeSel,
       logSw,
       swatchBtns,
       toast,
@@ -725,6 +766,7 @@ import {
       sfxSw,
       alwaysGestureSw,
       gModeSel,
+      cModeSel,
       logSw,
       swatchBtns,
     } = hudRefs;
@@ -754,8 +796,14 @@ import {
     camBadge.textContent = latestState.cameraHooked ? `Cam ${latestState.resolution || 'ON'}` : 'Waiting for Cam';
     camBadge.className = `badge ${latestState.cameraHooked ? 'ok' : ''}`;
 
-    mlBadge.textContent = mlStatus.ready ? `ML ${mlStatus.delegate}` : 'ML Loading...';
-    mlBadge.className = `badge ${mlStatus.ready ? 'ok' : 'warn'}`;
+    const activeDel = config.computeMode === 'lite' ? 'LITE' : mlStatus.delegate;
+    mlBadge.textContent =
+      activeDel === 'LITE'
+        ? 'Lite Chroma'
+        : mlStatus.ready
+        ? `ML ${activeDel}`
+        : `ML ${activeDel || 'Loading...'}`;
+    mlBadge.className = `badge ${mlStatus.ready || activeDel === 'LITE' ? 'ok' : 'warn'}`;
 
     plateBadge.textContent = latestState.hasCleanPlate ? 'Clean Plate Ready' : 'Auto Plate';
     plateBadge.className = `badge ${latestState.hasCleanPlate ? 'ok' : ''}`;
@@ -801,6 +849,7 @@ import {
     sfxSw.classList.toggle('on', Boolean(config.sfxEnabled));
     alwaysGestureSw.classList.toggle('on', Boolean(config.gestureAlwaysOn));
     gModeSel.value = config.gestureMode || 'safe-triggers';
+    cModeSel.value = config.computeMode || 'auto';
     logSw.classList.toggle('on', Boolean(config.animeDropLog));
 
     for (const [id, sw] of swatchBtns.entries()) {

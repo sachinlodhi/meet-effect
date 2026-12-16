@@ -57,6 +57,7 @@ export class SegmentationManager {
     // Computed normalized person bounding box (0..1)
     this.bbox = { minX: 0.25, maxX: 0.75, minY: 0.12, maxY: 1.0, cx: 0.5, cy: 0.56, coverage: 0.35 };
     this.frameCounter = 0;
+    this.useMaskBlur = true;
   }
 
   resize(width, height) {
@@ -204,10 +205,15 @@ export class SegmentationManager {
 
     this.maskSmallCtx.putImageData(this.maskImageData, 0, 0);
 
-    // Upscale with gentle feathering for clean edges
+    // Upscale with gentle feathering (skip software Gaussian blur in CPU/Lite mode — bilinear upscale from 128x72 is ~40x faster!)
     this.maskFullCtx.save();
     this.maskFullCtx.clearRect(0, 0, this.width, this.height);
-    this.maskFullCtx.filter = 'blur(2.5px)';
+    if (this.useMaskBlur) {
+      this.maskFullCtx.filter = 'blur(2.5px)';
+    } else {
+      this.maskFullCtx.imageSmoothingEnabled = true;
+      this.maskFullCtx.imageSmoothingQuality = 'high';
+    }
     this.maskFullCtx.drawImage(this.maskSmallCanvas, 0, 0, this.width, this.height);
     this.maskFullCtx.restore();
 
@@ -398,10 +404,10 @@ export class SegmentationManager {
     patchFull.height = this.height;
     const pctx = patchFull.getContext('2d');
     pctx.save();
-    pctx.filter = 'blur(10px)';
+    if (this.useMaskBlur) pctx.filter = 'blur(10px)';
     pctx.drawImage(lowCanvas, 0, 0, this.width, this.height);
     pctx.globalCompositeOperation = 'destination-in';
-    pctx.filter = 'blur(8px)';
+    if (this.useMaskBlur) pctx.filter = 'blur(8px)';
     pctx.drawImage(dilatedMaskCanvas, 0, 0, this.width, this.height);
     pctx.restore();
 

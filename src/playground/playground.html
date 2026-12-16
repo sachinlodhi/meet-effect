@@ -176,6 +176,16 @@
             </div>
 
             <div class="option-row">
+              <span>Compute Mode</span>
+              <select id="selComputeMode" class="select">
+                <option value="auto">Auto (Detect GPU / CPU)</option>
+                <option value="gpu">GPU (WebGL High)</option>
+                <option value="cpu">CPU Only (XNNPACK SIMD)</option>
+                <option value="lite">Lite Fast (Zero ML / Chroma)</option>
+              </select>
+            </div>
+
+            <div class="option-row">
               <label for="chkSfx">Procedural Sound FX</label>
               <input id="chkSfx" type="checkbox" checked />
             </div>
