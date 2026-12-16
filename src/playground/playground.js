@@ -178,11 +178,12 @@ const engine = new RenderEngine({
       leftCallOverlay.classList.remove('hidden');
     }
   },
-  onMlFrameNeeded: (mlCanvas) => {
+  onMlFrameNeeded: (mlCanvas, _now, opts = {}) => {
     if (sourceMode === 'demo') {
-      // In Demo Avatar mode, feed exact synthetic mask + run hand tracker if ML ready
-      const mask = demo.getSyntheticMask();
-      engine.applyMlResult({ mask, maskWidth: 128, maskHeight: 72, hands: [] });
+      if (!opts.vanishWatch) {
+        const mask = demo.getSyntheticMask();
+        engine.applyMlResult({ mask, maskWidth: 128, maskHeight: 72, hands: [] });
+      }
       return;
     }
 
@@ -191,13 +192,14 @@ const engine = new RenderEngine({
     try {
       const now = Math.max(lastMlTs + 1, Math.floor(performance.now()));
       lastMlTs = now;
+      const vanishWatch = Boolean(opts.vanishWatch);
 
       let mask = null;
       let maskWidth = 0;
       let maskHeight = 0;
       let hands = [];
 
-      if (engine.config.mlSegmentation && segmenter) {
+      if (!vanishWatch && engine.config.mlSegmentation && segmenter) {
         const segRes = segmenter.segmentForVideo(mlCanvas, now);
         try {
           const idx = pickPersonMaskIndex(segmenter, segRes.confidenceMasks);
@@ -213,9 +215,10 @@ const engine = new RenderEngine({
       }
 
       const isCpu = engine.computeProfile.delegate === 'CPU';
-      const runHands =
-        engine.config.gestureEnabled &&
-        (!isCpu || engine.config.gestureArmed || engine.config.gestureAlwaysOn || engine.config.debugOverlay);
+      const runHands = vanishWatch
+        ? Boolean(engine.config.gestureEnabled)
+        : engine.config.gestureEnabled &&
+          (!isCpu || engine.config.gestureArmed || engine.config.gestureAlwaysOn || engine.config.debugOverlay);
       if (runHands && handLandmarker) {
         const hRes = handLandmarker.detectForVideo(mlCanvas, now);
         if (hRes && hRes.landmarks) {
@@ -377,17 +380,17 @@ btnTriggerMain.addEventListener('click', () => {
 
 btnResetMain.addEventListener('click', () => {
   leftCallOverlay.classList.add('hidden');
-  engine.reset();
+  engine.reappear();
 });
 
 btnBannerReappear.addEventListener('click', () => {
   leftCallOverlay.classList.add('hidden');
-  engine.reset();
+  engine.reappear();
 });
 
 btnRejoin.addEventListener('click', () => {
   leftCallOverlay.classList.add('hidden');
-  engine.reset();
+  engine.reappear();
 });
 
 btnCapturePlate.addEventListener('click', () => {
@@ -459,7 +462,7 @@ window.addEventListener('keydown', (e) => {
   if (u === 'R') {
     e.preventDefault();
     leftCallOverlay.classList.add('hidden');
-    engine.reset();
+    engine.reappear();
   } else if (u === 'G') {
     e.preventDefault();
     engine.setConfig({ gestureArmed: !engine.config.gestureArmed });
@@ -495,15 +498,16 @@ function syncUi(state) {
     vanishedBanner.classList.add('hidden');
   }
 
-  // Gesture charge HUD (shows poised/tracking state clearly so user knows before firing!)
+  // Gesture charge HUD (shows poised/tracking/reappear state clearly!)
   const g = state.gesture || {};
   const isArmed = cfg.gestureEnabled && (cfg.gestureArmed || cfg.gestureAlwaysOn);
+  const barActive = isArmed || state.phase === 'vanished';
   if (g.detected) {
     gesturePill.classList.remove('hidden');
     gestureName.textContent = g.label || g.detected;
     const pct = Math.round((g.progress || 0) * 100);
-    gesturePct.textContent = g.statusText || (isArmed ? `${pct}%` : 'Disarmed');
-    gestureFill.style.width = `${isArmed ? pct : 0}%`;
+    gesturePct.textContent = g.statusText || (barActive ? `${pct}%` : 'Disarmed');
+    gestureFill.style.width = `${barActive ? pct : 0}%`;
   } else {
     gesturePill.classList.add('hidden');
   }

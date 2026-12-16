@@ -46,7 +46,7 @@ import { SfxEngine } from '../shared/sfx-engine.js';
     onEffectFinished: (info) => {
       postToBridge({ type: 'EFFECT_FINISHED', ...info });
     },
-    onMlFrameNeeded: (mlCanvas) => {
+    onMlFrameNeeded: (mlCanvas, _now, opts = {}) => {
       const now = performance.now();
       // Backpressure guard (reset if offscreen worker took > 1.5s)
       if (mlInFlight && now - mlInFlightSince < 1500) return;
@@ -54,15 +54,17 @@ import { SfxEngine } from '../shared/sfx-engine.js';
       mlInFlightSince = now;
       try {
         const dataUrl = mlCanvas.toDataURL('image/jpeg', 0.72);
+        const vanishWatch = Boolean(opts.vanishWatch);
         const isCpuMode = engine.computeProfile.delegate === 'CPU';
-        const handsActive =
-          engine.config.gestureEnabled &&
-          (!isCpuMode || engine.config.gestureArmed || engine.config.gestureAlwaysOn || engine.config.debugOverlay);
+        const handsActive = vanishWatch
+          ? Boolean(engine.config.gestureEnabled)
+          : engine.config.gestureEnabled &&
+            (!isCpuMode || engine.config.gestureArmed || engine.config.gestureAlwaysOn || engine.config.debugOverlay);
         postToBridge({
           type: 'ML_FRAME',
           dataUrl,
           computeMode: engine.config.computeMode || 'auto',
-          runSegmentation: Boolean(engine.config.mlSegmentation),
+          runSegmentation: vanishWatch ? false : Boolean(engine.config.mlSegmentation),
           runHands: Boolean(handsActive),
         });
       } catch (_) {
@@ -95,7 +97,7 @@ import { SfxEngine } from '../shared/sfx-engine.js';
         engine.triggerEffect(msg.effectId || null, { skipDelay: Boolean(msg.skipDelay) });
         break;
       case 'RESET_EFFECT':
-        engine.reset();
+        engine.reappear();
         break;
       case 'CAPTURE_PLATE':
         engine.startCleanPlateCapture(msg.countdownSec ?? 3);

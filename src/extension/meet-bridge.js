@@ -178,7 +178,7 @@ import {
         const clicked = clickMeetLeaveButton();
         showToast(clicked ? 'Vanished & left call!' : 'Vanished! (Leave button not found)');
       } else {
-        showToast('Vanished! Hit Reappear or Ctrl+Shift+R to return.');
+        showToast('Vanished! Snap, Clap, hold Open Palm (🖐), or Ctrl+Shift+R to reappear.');
       }
     }
   });
@@ -778,7 +778,10 @@ import {
     pillDot.className = 'dot';
     if (latestState.phase === 'playing' || latestState.phase === 'vanished') {
       pillDot.classList.add('vanished');
-      pillLabel.textContent = 'VANISHED (Click HUD)';
+      pillLabel.textContent = 'VANISHED • Snap/Palm to Return';
+    } else if (latestState.phase === 'reappearing') {
+      pillDot.classList.add('live');
+      pillLabel.textContent = 'Reappearing...';
     } else if (latestState.plateCountdownSec > 0) {
       pillDot.classList.add('armed');
       pillLabel.textContent = `Clean Plate: ${latestState.plateCountdownSec}s`;
@@ -816,14 +819,16 @@ import {
       countdownBanner.classList.remove('show');
     }
 
-    // Gesture live feedback (shows Poised — SNAP now! / Hold % clearly)
+    // Gesture live feedback (shows Poised — SNAP now! / Open Palm to Return / Hold % clearly)
     const g = latestState.gesture || {};
-    if (g.detected) {
+    const showBar = Boolean(g.detected);
+    if (showBar) {
       gestureBar.classList.add('show');
       gName.textContent = g.label || g.detected;
       const pct = Math.round((g.progress || 0) * 100);
-      gPct.textContent = g.statusText || (isArmed ? `${pct}%` : 'Disarmed');
-      gFill.style.width = `${isArmed ? pct : 0}%`;
+      const barActive = isArmed || latestState.phase === 'vanished';
+      gPct.textContent = g.statusText || (barActive ? `${pct}%` : 'Disarmed');
+      gFill.style.width = `${barActive ? pct : 0}%`;
     } else {
       gestureBar.classList.remove('show');
     }

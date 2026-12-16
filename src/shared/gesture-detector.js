@@ -375,4 +375,160 @@ export class GestureDetector {
     }
     return config.activeEffect || 'thanos';
   }
+
+  // Dedicated detector while VANISHED (no manual re-arming required!).
+  // Reappears cinematically on:
+  //   1. Real Finger Snap ("The Blip!" — snap again to snap back into frame!)
+  //   2. 2-Hand Clap
+  //   3. Open Palm held up for 550ms ("I'm back!" wave/hand)
+  updateForReappear(hands, config, nowMs = performance.now()) {
+    const idle = {
+      detected: null,
+      label: null,
+      statusText: null,
+      progress: 0,
+      triggered: false,
+      handsCount: hands ? hands.length : 0,
+    };
+
+    if (!config.gestureEnabled || !hands || hands.length === 0) {
+      this.holdGesture = null;
+      this.holdStartMs = 0;
+      return idle;
+    }
+
+    // 1. 2-Hand Clap to reappear
+    if (hands.length >= 2) {
+      const h0 = hands[0];
+      const h1 = hands[1];
+      const scaleAvg = Math.max(0.04, (dist2D(h0[0], h0[9]) + dist2D(h1[0], h1[9])) * 0.5);
+      if (scaleAvg >= 0.065) {
+        const c0 = { x: (h0[0].x + h0[9].x) * 0.5, y: (h0[0].y + h0[9].y) * 0.5 };
+        const c1 = { x: (h1[0].x + h1[9].x) * 0.5, y: (h1[0].y + h1[9].y) * 0.5 };
+        const palmDist = dist2D(c0, c1) / scaleAvg;
+
+        this.clapWindow.push({ t: nowMs, dist: palmDist });
+        while (this.clapWindow.length > 0 && nowMs - this.clapWindow[0].t > 520) {
+          this.clapWindow.shift();
+        }
+        const wasApart = this.clapWindow.some((c) => c.dist > 1.45 && nowMs - c.t >= 40);
+        if (palmDist < 0.82 && wasApart) {
+          this.clapWindow = [];
+          this.holdGesture = null;
+          this.lastTriggerMs = nowMs;
+          return {
+            detected: 'reappear_clap',
+            label: 'Clap to Reappear',
+            statusText: 'REAPPEARING!',
+            progress: 1,
+            triggered: true,
+            handsCount: hands.length,
+          };
+        }
+      }
+    }
+
+    // Pick largest hand
+    let bestHand = hands[0];
+    let bestScale = 0;
+    for (const h of hands) {
+      const s = dist2D(h[0], h[9]);
+      if (s > bestScale) {
+        bestScale = s;
+        bestHand = h;
+      }
+    }
+    if (bestScale < 0.072) {
+      this.holdGesture = null;
+      this.holdStartMs = 0;
+      return idle;
+    }
+
+    const palmScale = bestScale;
+    const pinchDist = dist2D(bestHand[4], bestHand[12]) / palmScale;
+    const midToWrist = dist2D(bestHand[12], bestHand[0]) / palmScale;
+    const midExt = isFingerExtended(bestHand, 12, 10, 9);
+    const rngCurl = isFingerCurled(bestHand, 16, 14, 13);
+    const pnkCurl = isFingerCurled(bestHand, 20, 18, 17);
+    const isPinched = pinchDist < 0.40 && !midExt && rngCurl && pnkCurl;
+
+    this.pinchWindow.push({ t: nowMs, pinched: isPinched, pinchDist, midToWrist });
+    while (this.pinchWindow.length > 0 && nowMs - this.pinchWindow[0].t > 450) {
+      this.pinchWindow.shift();
+    }
+
+    // 2. Real Finger Snap to reappear ("The Blip!")
+    if (!isPinched && pinchDist > 0.52 && !midExt && midToWrist < 1.52 && this.pinchWindow.length >= 2) {
+      let minRecentPinch = Infinity;
+      let hadPinch = false;
+      for (const s of this.pinchWindow) {
+        const dt = nowMs - s.t;
+        if (s.pinched && dt >= 30 && dt <= 420) {
+          hadPinch = true;
+          if (s.pinchDist < minRecentPinch) minRecentPinch = s.pinchDist;
+        }
+      }
+      if (hadPinch && pinchDist - minRecentPinch >= 0.20) {
+        this.pinchWindow = [];
+        this.holdGesture = null;
+        this.lastTriggerMs = nowMs;
+        return {
+          detected: 'reappear_snap',
+          label: 'Snap to Reappear',
+          statusText: 'REAPPEARING!',
+          progress: 1,
+          triggered: true,
+          handsCount: hands.length,
+        };
+      }
+    }
+
+    if (isPinched) {
+      this.holdGesture = null;
+      this.holdStartMs = 0;
+      return {
+        detected: 'reappear_snap',
+        label: 'Reappear Snap',
+        statusText: 'Poised — SNAP to return!',
+        progress: 0,
+        triggered: false,
+        handsCount: hands.length,
+      };
+    }
+
+    // 3. Open Palm Hold (550ms) — raise open hand ("I'm back!")
+    const pose = this._classifyPose(bestHand, palmScale);
+    if (pose === 'open_palm') {
+      if (this.holdGesture !== 'reappear_palm') {
+        this.holdGesture = 'reappear_palm';
+        this.holdStartMs = nowMs;
+      }
+      const progress = Math.min(1, (nowMs - this.holdStartMs) / 550);
+      if (progress >= 1) {
+        this.holdGesture = null;
+        this.holdStartMs = 0;
+        this.lastTriggerMs = nowMs;
+        return {
+          detected: 'reappear_palm',
+          label: 'Open Palm Reappear',
+          statusText: 'REAPPEARING!',
+          progress: 1,
+          triggered: true,
+          handsCount: hands.length,
+        };
+      }
+      return {
+        detected: 'reappear_palm',
+        label: 'Open Palm to Return',
+        statusText: `Hold ${Math.round(progress * 100)}%`,
+        progress,
+        triggered: false,
+        handsCount: hands.length,
+      };
+    }
+
+    this.holdGesture = null;
+    this.holdStartMs = 0;
+    return idle;
+  }
 }

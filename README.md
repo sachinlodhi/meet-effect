@@ -78,6 +78,10 @@ Switch to **Per-Effect Signs** in the Meet HUD or Test Studio to map all 9 signs
 | Shaka (Thumb + Pinky) | Doctor Strange Portal |
 | Rock-On / Horns | Matrix Data Stream |
 
+### Reappear Gestures & Animated Return!
+Once vanished (when **Auto-leave** is OFF), MeetVanish quietly watches for your return — no need to touch your keyboard or re-arm:
+- **Snap again** (*"The Blip!"*), **2-Hand Clap**, or **hold an Open Palm (`🖐️`)** for `0.55s` (or press `Ctrl+Shift+R`) to **cinematically materialize back into frame** with a matching entrance animation (Anime Smoke Poof, Converging Stardust Materialize, or CRT Power-ON!).
+
 ### Utility Shortcuts
 - `Ctrl+Shift+V` — Trigger active effect
 - `Ctrl+Shift+B` — Capture 3-second Clean Plate (empty chair background)

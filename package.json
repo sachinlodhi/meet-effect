@@ -1,6 +1,6 @@
 {
   "name": "meet-vanish",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Cinematic exit effects (Thanos snap, Power Rangers teleport, Anime body flicker, Matrix data stream, CRT power-off) for Google Meet with MediaPipe segmentation & hand gesture triggers.",
   "type": "module",
   "scripts": {

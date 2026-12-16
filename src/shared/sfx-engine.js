@@ -187,6 +187,9 @@ export class SfxEngine {
       case 'hiraishin':
         this._playHiraishin(ctx, out, now);
         break;
+      case 'reappear':
+        this._playReappear(ctx, out, now);
+        break;
       case 'countdown':
         this._playBeep(ctx, out, now, 880, 0.07, 0.25);
         break;
@@ -1086,5 +1089,30 @@ export class SfxEngine {
     fg.connect(out);
     flash.start(ft);
     flash.stop(ft + 0.48);
+  }
+
+  _playReappear(ctx, out, t) {
+    // Bright ascending cinematic materialize whoosh + crisp arrival chime!
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.getNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(340, t);
+    bp.frequency.exponentialRampToValueAtTime(2800, t + 0.58);
+    bp.Q.value = 1.8;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.001, t);
+    ng.gain.linearRampToValueAtTime(0.36, t + 0.25);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+    noise.connect(bp);
+    bp.connect(ng);
+    ng.connect(out);
+    noise.start(t);
+    noise.stop(t + 0.76);
+
+    // Ascending luminous harmonic triad
+    [523.25, 659.25, 1046.5].forEach((f, idx) => {
+      this._playBeep(ctx, out, t + 0.16 + idx * 0.10, f, 0.26, 0.16);
+    });
   }
 }

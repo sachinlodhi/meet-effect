@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, EFFECT_MAP } from './constants.js';
 import { SegmentationManager } from './segmentation.js';
 import { GestureDetector } from './gesture-detector.js';
 import { createEffect } from './effects/index.js';
+import { ReappearEffect } from './effects/reappear.js';
 import { detectHardwareProfile, resolveComputeProfile } from './hardware.js';
 
 export class RenderEngine {
@@ -46,10 +47,15 @@ export class RenderEngine {
     this.running = false;
     this.rafId = 0;
 
-    // Playback state: 'idle' | 'delay' | 'playing' | 'vanished'
+    // Playback state: 'idle' | 'delay' | 'playing' | 'vanished' | 'reappearing'
     this.phase = 'idle';
     this.activeEffectId = null;
     this.activeEffectInstance = null;
+    this.lastBgCanvas = null;
+    this.vanishedAtMs = 0;
+    this.reappearInstance = null;
+    this.reappearStartMs = 0;
+    this.reappearDurationMs = 950;
     this.effectStartMs = 0;
     this.effectDurationMs = 2800;
     this.holdEmptyMs = 900;
@@ -159,15 +165,22 @@ export class RenderEngine {
     }
     this.lastHands = hands || [];
 
-    // Evaluate gestures only while idle
+    // Evaluate vanish gestures while idle, OR reappear gestures (Snap / Clap / Open Palm) while vanished!
+    const now = performance.now();
     if (this.phase === 'idle') {
-      const gState = this.gestures.update(this.lastHands, this.config, performance.now());
+      const gState = this.gestures.update(this.lastHands, this.config, now);
       this.lastGestureState = gState;
       if (gState.triggered && gState.triggeredEffectId) {
         this.triggerEffect(gState.triggeredEffectId, {
           origin: gState.handCenter,
           skipDelay: true,
         });
+      }
+    } else if (this.phase === 'vanished' && now - this.vanishedAtMs > 1200) {
+      const rState = this.gestures.updateForReappear(this.lastHands, this.config, now);
+      this.lastGestureState = rState;
+      if (rState.triggered) {
+        this.reappear();
       }
     }
   }
@@ -248,6 +261,7 @@ export class RenderEngine {
 
     this.activeEffectId = meta.id;
     this.activeEffectInstance = instance;
+    this.lastBgCanvas = bgCanvas;
     this.effectDurationMs = meta.durationMs;
     this.holdEmptyMs = meta.holdEmptyMs;
     this.effectStartMs = performance.now();
@@ -266,13 +280,51 @@ export class RenderEngine {
     this._emitState(true);
   }
 
-  reset() {
+  // Cinematic animated return back into your live webcam feed!
+  reappear() {
+    if (this.phase === 'idle' || this.phase === 'reappearing') return;
+    const prevId = this.activeEffectId || this.config.activeEffect;
+    const prevMeta = EFFECT_MAP[prevId] || EFFECT_MAP.thanos;
+    const bgCanvas = this.lastBgCanvas || this.segmentation.buildBackgroundSnapshot(this.liveCanvas);
+
+    const rep = new ReappearEffect();
+    rep.init({
+      width: this.width,
+      height: this.height,
+      bgCanvas,
+      bbox: { ...this.segmentation.bbox },
+      fromEffectId: prevMeta.id,
+      fromCategory: prevMeta.category,
+      qualityScale: this.computeProfile.qualityScale,
+    });
+
+    this.reappearInstance = rep;
+    this.reappearStartMs = performance.now();
+    this.phase = 'reappearing';
+    this.activeEffectInstance = null;
+    this.pendingEffectId = null;
+    this.gestures.reset();
+    this.gestures.lastTriggerMs = performance.now();
+
+    if (this.sfx) {
+      this.sfx.play('reappear', this.config);
+    }
+    this._emitState(true);
+  }
+
+  reset(instant = true) {
+    if (!instant && (this.phase === 'vanished' || this.phase === 'playing')) {
+      this.reappear();
+      return;
+    }
     this.phase = 'idle';
     this.activeEffectId = null;
     this.activeEffectInstance = null;
+    this.reappearInstance = null;
     this.pendingEffectId = null;
     this.finishNotified = false;
     this.gestures.reset();
+    this.lastGestureState = { detected: null, label: null, statusText: null, progress: 0, handsCount: 0 };
     this._emitState(true);
   }
 
@@ -308,17 +360,24 @@ export class RenderEngine {
       }
     }
 
-    // 3. Dispatch downscaled ML frame when idle or delaying (skipped completely in Lite mode!)
+    // 3. Dispatch downscaled ML frame when idle/delaying OR quietly watching hands to reappear while vanished!
+    const watchingReappear =
+      this.phase === 'vanished' &&
+      this.config.gestureEnabled &&
+      this.computeProfile.useMl &&
+      now - this.vanishedAtMs > 1000;
+    const activeInterval = watchingReappear ? Math.max(105, this.mlIntervalMs) : this.mlIntervalMs;
+
     if (
-      (this.phase === 'idle' || this.phase === 'delay') &&
+      (this.phase === 'idle' || this.phase === 'delay' || watchingReappear) &&
       this.computeProfile.useMl &&
       this.onMlFrameNeeded &&
       (this.config.mlSegmentation || this.config.gestureEnabled) &&
-      now - this.lastMlSendMs >= this.mlIntervalMs
+      now - this.lastMlSendMs >= activeInterval
     ) {
       this.lastMlSendMs = now;
       this.mlCtx.drawImage(this.liveCanvas, 0, 0, this.mlCanvas.width, this.mlCanvas.height);
-      this.onMlFrameNeeded(this.mlCanvas, now);
+      this.onMlFrameNeeded(this.mlCanvas, now, { vanishWatch: watchingReappear });
     }
 
     // 4. Phase rendering
@@ -336,6 +395,8 @@ export class RenderEngine {
 
       if (progress >= 1) {
         this.phase = 'vanished';
+        this.vanishedAtMs = now;
+        this.gestures.reset();
         this._emitState(true);
       }
     } else if (this.phase === 'vanished' && this.activeEffectInstance) {
@@ -349,6 +410,20 @@ export class RenderEngine {
           effectId: this.activeEffectId,
           autoLeave: Boolean(this.config.autoLeave),
         });
+        this._emitState(true);
+      }
+    } else if (this.phase === 'reappearing' && this.reappearInstance) {
+      const elapsed = now - this.reappearStartMs;
+      const progress = Math.min(1, elapsed / this.reappearDurationMs);
+      this.reappearInstance.render(ctx, progress, this.liveCanvas);
+
+      if (progress >= 1) {
+        this.phase = 'idle';
+        this.reappearInstance = null;
+        this.activeEffectId = null;
+        this.gestures.reset();
+        this.gestures.lastTriggerMs = now;
+        this.lastGestureState = { detected: null, label: null, statusText: null, progress: 0, handsCount: 0 };
         this._emitState(true);
       }
     } else {
