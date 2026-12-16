@@ -34,75 +34,77 @@ npm run dev
 ### Anime Pack (10)
 | Effect | Hotkey | Visual |
 | --- | --- | --- |
-| **Anime Body Flicker (*Shunshin*)** | `Ctrl+Shift+3` | Manga speedlines + cel-shaded smoke poof + swirling sakura/autumn leaves + bouncing *Kawarimi* wooden log |
-| **DBZ Instant Transmission** | `Ctrl+Shift+8` | Roaring Super Saiyan golden aura + cyan bio-lightning + *Shunkan Ido* shockwave zip |
-| **Kamui Spacetime Vortex** | `Alt+Shift+1` | Mangekyō Sharingan focal glint + concentric spacetime spiral warp pulling you into Kamui |
-| **Itachi Crow Genjutsu** | `Alt+Shift+2` | Tsukuyomi crimson blood moon + Mangekyō flare + 52 multi-depth swooping crows & fluttering feathers |
-| **JJK Hollow Purple** | `Alt+Shift+3` | Lapse Blue + Reversal Red collide into Gojo's *Murasaki* violet erasure blast & black-flash lightning |
-| **Katana Dimensional Slash** | `Alt+Shift+4` | 4 blazing cyan Judgment Cut slashes + tense pause + sliced body strips slide cleanly apart |
-| **Hinokami Kagura Flame** | `Alt+Shift+5` | Ufotable ukiyo-e brush-painted fire dragon ribbons cyclone up around you |
-| **Thunderclap & Flash** | `Alt+Shift+6` | Zenitsu lightning charge + black-and-gold impact frame + horizontal thunderbolt dash |
-| **SAO Polygon Logout** | `Alt+Shift+7` | Holographic `LINK END // LOGOUT` anime HUD + ascending 3D cyan crystal polygons |
-| **Flying Thunder God (*Hiraishin*)** | `Alt+Shift+8` | Minato 3-prong sealed kunai lands + glowing shinobi seal + blazing Yellow Flash streaks |
+| **Shinobi Body Flicker** | `Ctrl+Shift+3` | Speedlines + cel-shaded smoke poof + swirling sakura/autumn leaves + bouncing wooden substitution log |
+| **Super Aura Warp** | `Ctrl+Shift+8` | Roaring golden battle aura + cyan bio-lightning + shockwave sonic zip |
+| **Crimson Spiral Vortex** | `Alt+Shift+1` | Crimson focal glint + concentric spacetime spiral warp |
+| **Blood Moon Crow Swarm** | `Alt+Shift+2` | Crimson blood moon eclipse + red flash + 52 multi-depth swooping crows & fluttering feathers |
+| **Violet Singularity** | `Alt+Shift+3` | Blue & red energy orbs collide into a blazing violet erasure blast & dark lightning |
+| **Katana Dimensional Cut** | `Alt+Shift+4` | 4 blazing cyan blade arcs + tense pause + sliced silhouette strips slide cleanly apart |
+| **Sun Dance Flame Vortex** | `Alt+Shift+5` | Ink-brushed crimson & gold fire ribbons cyclone up around you |
+| **Thunderbolt Flash Dash** | `Alt+Shift+6` | Electric storm charge + high-contrast impact frame + horizontal thunderbolt dash |
+| **VR Polygon Logout** | `Alt+Shift+7` | Holographic `LINK END // LOGOUT` HUD + ascending 3D cyan crystal polygons |
+| **Golden Kunai Flash** | `Alt+Shift+8` | 3-prong kunai lands + glowing seal + blinding golden flash streaks |
 
 ### Sci-Fi & Cinema Pack (8)
 | Effect | Hotkey | Visual |
 | --- | --- | --- |
-| **Thanos Snap** | `Ctrl+Shift+1` | Real-pixel silhouette burns away along a glowing amber edge into drifting ash dust |
-| **Power Ranger Morph** | `Ctrl+Shift+2` | Electric lightning surge + 5-color vertical plasma teleport beam (Red / Blue / Gold / Green / Pink) |
-| **Matrix Data Stream** | `Ctrl+Shift+4` | RGB glitch tear + cascading emerald katakana/hex code rain |
+| **Cosmic Dust Snap** | `Ctrl+Shift+1` | Real-pixel silhouette burns away along a glowing amber edge into drifting ash dust |
+| **Morph Teleport Beam** | `Ctrl+Shift+2` | Electric lightning surge + 5-color vertical plasma teleport beam (Red / Blue / Gold / Green / Pink) |
+| **Digital Code Rain** | `Ctrl+Shift+4` | RGB glitch tear + cascading emerald katakana/hex code rain |
 | **CRT Power-Off** | `Ctrl+Shift+5` | Retro scanlines collapse into a blazing horizontal white beam → pinpoint phosphor dot → black |
-| **Doctor Strange Portal** | `Ctrl+Shift+6` | Fiery Eldritch sling-ring with sacred-geometry runes pulls you into a vortex & snaps shut |
+| **Eldritch Spark Portal** | `Ctrl+Shift+6` | Fiery rotating ring portal with arcane geometry runes & tangential spark shower |
 | **Mirror Glass Shatter** | `Ctrl+Shift+7` | Crystal spiderweb cracks + pre-baked 60 FPS 3D-tumbling specular mirror shards |
-| **Star Trek Transporter** | `Ctrl+Shift+9` | Volumetric light shafts, horizontal scan wave & 460 twinkling stardust glints |
-| **Black Hole Singularity** | `Ctrl+Shift+0` | Interstellar Gargantua accretion disk Kepler-spirals & spaghettifies you into the void |
+| **Starlight Transporter** | `Ctrl+Shift+9` | Volumetric light shafts, horizontal scan wave & 460 twinkling stardust glints |
+| **Black Hole Singularity** | `Ctrl+Shift+0` | Spinning accretion disk spirals & warps you into the void |
 
 ---
 
 ## Hand Gesture Triggers (9 Built-In Signs)
 
-Default mode is **`Snap + V-Sign + Clap (Safe)`** — zero accidental triggers while talking:
-- **Real Finger Snap:** Holding thumb + middle finger pinched shows **`Poised — SNAP now!`** and waits patiently until you actually flick/snap your fingers downward.
-- **V-Sign / Shinobi Seal (`✌️`):** Hold steady for ~0.65s.
-- **2-Hand Jutsu Clap (`🙏`):** Clap both palms together or hold a prayer seal.
+Default mode is **`Snap + V-Sign (Safe)`** (armed on demand, never pre-armed on load) — zero accidental triggers while talking:
+- **Real Finger Snap:** Hold an upright pinch for ~160ms (`Poised — SNAP now!`), then flick downward cleanly.
+- **V-Sign / 2-Finger Upright Seal (`✌️`):** Hold steady for ~0.9s.
 
-Switch to **Per-Effect Signs** in the Meet HUD or Test Studio to map all 9 signs individually:
+Switch to **Per-Effect Signs** in the floating HUD or Test Studio to map all 9 signs individually:
 
 | Hand Sign | Per-Effect Target |
 | --- | --- |
-| Finger Snap (true flick release) | Thanos Snap |
-| 2-Hand Jutsu Clap / Prayer Seal | JJK Hollow Purple |
-| V-Sign / Shinobi 2-Finger Seal | Anime Body Flicker (*Shunshin*) |
-| 1-Finger Point Up | DBZ Instant Transmission |
-| 3 Fingers Up | Kamui Spacetime Vortex |
-| Closed Fist | Thunderclap & Flash |
-| Open Palm | Power Ranger Morph |
-| Shaka (Thumb + Pinky) | Doctor Strange Portal |
-| Rock-On / Horns | Matrix Data Stream |
+| Finger Snap (flick release) | Cosmic Dust Snap |
+| 2-Hand Clap / Seal | Violet Singularity |
+| V-Sign / 2-Finger Upright Seal | Shinobi Body Flicker |
+| 1-Finger Point Up | Super Aura Warp |
+| 3 Fingers Up | Crimson Spiral Vortex |
+| Closed Fist | Thunderbolt Flash Dash |
+| Open Palm | Morph Teleport Beam |
+| Shaka (Thumb + Pinky) | Eldritch Spark Portal |
+| Rock-On / Horns | Digital Code Rain |
 
 ### Reappear Gestures & Animated Return!
 Once vanished (when **Auto-leave** is OFF), MeetVanish quietly watches for your return — no need to touch your keyboard or re-arm:
-- **Snap again** (*"The Blip!"*), **2-Hand Clap**, or **hold an Open Palm (`🖐️`)** for `0.55s` (or press `Ctrl+Shift+R`) to **cinematically materialize back into frame** with a matching entrance animation (Anime Smoke Poof, Converging Stardust Materialize, or CRT Power-ON!).
+- **Snap again**, **2-Hand Clap**, or **hold an Open Palm (`🖐️`)** for `0.75s` (or press `Ctrl+Shift+R`) to **cinematically materialize back into frame** with a matching entrance animation (Smoke Poof, Converging Stardust Materialize, or CRT Power-ON).
 
 ### Utility Shortcuts
 - `Ctrl+Shift+V` — Trigger active effect
 - `Ctrl+Shift+B` — Capture 3-second Clean Plate (empty chair background)
 - `Ctrl+Shift+G` — Arm / Disarm hand gesture trigger
 - `Ctrl+Shift+R` — Reappear / Reset camera feed
-- `Ctrl+Shift+P` — Master Pause / Enable MeetVanish (0% ML bypass mode)
+- `Ctrl+Shift+P` — Master ON / OFF Bypass (0% ML, gestures & hotkeys paused)
 - `Ctrl+Shift+H` — Hide / Show the floating MeetVanish HUD pill
 
 ---
 
-## Architecture & GPU / CPU Support
+## Architecture, Privacy & Store Packaging
+- **100% Local & Private:** Read our [Privacy Policy](./PRIVACY.md) — zero frames, audio, or telemetry ever leave your browser.
+- **Chrome Web Store Submission Kit:** Run `npm run pack:cws` to build `meet-vanish-cws.zip`, and see [store/CHROME_WEB_STORE.md](./store/CHROME_WEB_STORE.md) for listing copy, graphic assets, and permission justifications.
 - **Works With OR Without a GPU (4 Compute Modes):**
   - **Auto (Default):** Probes WebGL hardware renderer — uses **GPU (WebGL)** on dedicated/Apple/Iris GPUs, and automatically switches to **CPU (XNNPACK SIMD)** on software WebGL (`SwiftShader`/`llvmpipe`) or integrated/VM machines instead of stalling.
   - **GPU (WebGL):** Full 720p, 15Hz ML inference, full particle density.
   - **CPU Only (XNNPACK SIMD):** Runs MediaPipe TFLite XNNPACK SIMD on CPU at ~9Hz, caps processing to crisp 540p, replaces software Gaussian blur with fast bilinear upsampling, scales particle budgets gracefully, and only runs Hand Tracking while gestures are Armed (saving ~65% CPU).
   - **Lite Fast (Zero ML):** Disables ML completely (0% ML CPU overhead) and uses 60 FPS Clean-Plate YCbCr chroma/luma segmentation — runs smoothly even on older laptops & Chromebooks.
-- **CSP & Trusted-Types Safe on `meet.google.com`:** Intercepts `getUserMedia` at `document_start` in `"world": "MAIN"` with zero `innerHTML`/`eval`/external fetches, while running local bundled MediaPipe WASM/GPU/CPU models inside an MV3 offscreen document (`offscreen.html`).
+- **CSP & Trusted-Types Safe on `meet.google.com` & `web.whatsapp.com`:** Intercepts `getUserMedia` at `document_start` in `"world": "MAIN"` with zero `innerHTML`/`eval`/external fetches, while running local bundled MediaPipe WASM/GPU/CPU models inside an MV3 offscreen document (`offscreen.html`).
 - **Clean-Plate + Smart Auto-Plate:** Capture a 3-second empty-chair snapshot for seamless vanishes, with smooth dilated scanline inpainting as fallback.
-- **Procedural WebAudio SFX + Mic Mixer:** Synthesizes all 18 sound effects on the fly and optionally mixes them directly into your outgoing Meet microphone stream.
+- **Procedural WebAudio SFX + Mic Mixer:** Synthesizes all 18 sound effects on the fly and optionally mixes them directly into your outgoing call microphone stream.
+- **Disclaimer:** Independent open-source project; not affiliated with Google LLC (Google Meet) or Meta Platforms, Inc. (WhatsApp).
 
 ## License
 MIT © [Sachin Lodhi](https://github.com/sachinlodhi)

@@ -77,11 +77,12 @@ function pngChunk(type, data) {
   return Buffer.concat([len, body, crc]);
 }
 
-function makeIconPng(size) {
+function makeIconPng(size, { cwsPadding = false } = {}) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   const cx = (size - 1) / 2;
   const cy = (size - 1) / 2;
-  const rOuter = size * 0.46;
+  // Chrome Web Store guidelines: 128x128 store icon should have 96x96 artwork + 16px transparent margin
+  const rOuter = cwsPadding ? size * 0.375 : size * 0.46;
 
   for (let y = 0; y < size; y++) {
     const rowOff = y * (size * 4 + 1);
@@ -94,15 +95,35 @@ function makeIconPng(size) {
 
       // Squircle mask
       const squircle = Math.pow(Math.abs(nx), 4.2) + Math.pow(Math.abs(ny), 4.2);
-      const edgeAlpha = Math.max(0, Math.min(1, (1.0 - Math.pow(squircle, 0.25)) * size * 0.22 + 0.5));
+      const sd = Math.pow(squircle, 0.25);
+      const edgeAlpha = Math.max(0, Math.min(1, (1.0 - sd) * size * 0.22 + 0.5));
 
       let r = 15, g = 18, b = 34, a = edgeAlpha;
 
+      // Soft ambient drop shadow in the 16px CWS margin (subtle dark glow, never clipping edges)
+      if (cwsPadding && edgeAlpha < 1) {
+        const sdx = dx / rOuter;
+        const sdy = (dy - size * 0.025) / rOuter;
+        const sDist = Math.pow(Math.pow(Math.abs(sdx), 4.2) + Math.pow(Math.abs(sdy), 4.2), 0.25);
+        if (sDist > 0.96 && sDist < 1.24) {
+          const shadow = Math.max(0, 1 - (sDist - 0.96) / 0.28);
+          const sa = shadow * shadow * 0.28;
+          if (edgeAlpha <= 0.001) {
+            const off = rowOff + 1 + x * 4;
+            raw[off] = 6;
+            raw[off + 1] = 8;
+            raw[off + 2] = 18;
+            raw[off + 3] = Math.round(sa * 255);
+            continue;
+          }
+        }
+      }
+
       // Deep indigo -> ember sunset diagonal gradient background
-      const t = (x + y) / (size * 2);
-      r = Math.round(18 + 38 * t);
-      g = Math.round(14 + 18 * (1 - t));
-      b = Math.round(46 + 44 * (1 - t));
+      const t = (nx + ny + 2) / 4;
+      r = Math.round(18 + 38 * Math.max(0, Math.min(1, t)));
+      g = Math.round(14 + 18 * (1 - Math.max(0, Math.min(1, t))));
+      b = Math.round(46 + 44 * (1 - Math.max(0, Math.min(1, t))));
 
       // Glowing 4-point snap star in center
       const ax = Math.abs(nx);
@@ -134,7 +155,7 @@ function makeIconPng(size) {
       }
 
       // Subtle golden rim
-      const rim = Math.max(0, 1 - Math.abs(Math.pow(squircle, 0.25) - 0.93) * 14);
+      const rim = Math.max(0, 1 - Math.abs(sd - 0.93) * 14);
       if (rim > 0) {
         r = Math.min(255, Math.round(r + 140 * rim));
         g = Math.min(255, Math.round(g + 95 * rim));
@@ -172,9 +193,12 @@ function copyStaticAssets() {
   ensureDir(DIST);
   ensureDir(path.join(DIST, 'icons'));
 
-  // Icons
+  // Icons (128x128 follows Chrome Web Store 96x96 + 16px margin spec)
   for (const sz of [16, 48, 128]) {
-    fs.writeFileSync(path.join(DIST, 'icons', `icon-${sz}.png`), makeIconPng(sz));
+    fs.writeFileSync(
+      path.join(DIST, 'icons', `icon-${sz}.png`),
+      makeIconPng(sz, { cwsPadding: sz === 128 })
+    );
   }
 
   // Manifest & HTML/CSS files

@@ -1,8 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "MeetVanish — Cinematic Exit Effects for Google Meet & WhatsApp Web",
-  "version": "1.3.1",
-  "description": "Vanish from Google Meet & WhatsApp Web calls with 18 cinematic & anime exit effects (Thanos snap, Kamui, Itachi crows, Power Rangers, Hollow Purple & more) — local GPU/CPU MediaPipe segmentation & hand gestures.",
+  "name": "MeetVanish — Exit Effects for Meet & WhatsApp",
+  "short_name": "MeetVanish",
+  "version": "1.4.0",
+  "description": "18 cinematic & anime video-call exit effects for Google Meet & WhatsApp Web — local GPU/CPU segmentation, gestures & SFX.",
+  "homepage_url": "https://github.com/sachinlodhi/meet-effect",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",

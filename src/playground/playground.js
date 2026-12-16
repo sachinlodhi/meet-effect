@@ -363,7 +363,7 @@ for (const rc of RANGER_COLORS) {
   const sw = document.createElement('button');
   sw.className = 'swatch';
   sw.style.background = rc.primary;
-  sw.title = `${rc.label} Ranger`;
+  sw.title = `${rc.label} Beam`;
   sw.addEventListener('click', () => engine.setConfig({ rangerColor: rc.id }));
   rangerSwatches.appendChild(sw);
   swatchEls.set(rc.id, sw);

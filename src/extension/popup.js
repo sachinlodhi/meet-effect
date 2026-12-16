@@ -32,15 +32,26 @@ catTabs.addEventListener('click', (e) => {
 });
 
 function renderEffects() {
-  effectsList.innerHTML = '';
+  effectsList.textContent = '';
   const visible = EFFECTS.filter((ef) => activeCategory === 'all' || ef.category === activeCategory);
   for (const ef of visible) {
     const btn = document.createElement('button');
     btn.className = `ef ${config.activeEffect === ef.id ? 'active' : ''}`;
-    btn.innerHTML = `
-      <div class="ef-title"><span class="ef-dot" style="background:${ef.accent}"></span>${ef.shortName}</div>
-      <span class="ef-key">${ef.hotkey}</span>
-    `;
+
+    const title = document.createElement('div');
+    title.className = 'ef-title';
+    const dot = document.createElement('span');
+    dot.className = 'ef-dot';
+    dot.style.background = ef.accent;
+    title.appendChild(dot);
+    title.appendChild(document.createTextNode(ef.shortName));
+
+    const key = document.createElement('span');
+    key.className = 'ef-key';
+    key.textContent = ef.hotkey;
+
+    btn.appendChild(title);
+    btn.appendChild(key);
     btn.addEventListener('click', () => updateConfig({ activeEffect: ef.id }));
     effectsList.appendChild(btn);
   }

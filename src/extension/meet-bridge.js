@@ -881,7 +881,7 @@ import {
     const colorRow = document.createElement('div');
     colorRow.className = 'toggle-row';
     const cLbl = document.createElement('span');
-    cLbl.textContent = 'Ranger beam color';
+    cLbl.textContent = 'Morph beam color';
     const swatches = document.createElement('div');
     swatches.className = 'colors-row';
     const swatchBtns = new Map();
