@@ -90,8 +90,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     chrome.storage.local.get('meetVanishConfig').then(async (res) => {
       const merged = { ...DEFAULT_CONFIG, ...(res.meetVanishConfig || {}), ...(msg.config || {}) };
       await chrome.storage.local.set({ meetVanishConfig: merged });
-      // Notify any active Meet tabs
-      const tabs = await chrome.tabs.query({ url: 'https://meet.google.com/*' });
+      // Notify any active Google Meet or WhatsApp Web tabs
+      const tabs = await chrome.tabs.query({
+        url: ['https://meet.google.com/*', 'https://web.whatsapp.com/*'],
+      });
       for (const tab of tabs) {
         if (tab.id != null) {
           chrome.tabs.sendMessage(tab.id, { type: 'CONFIG_UPDATED', config: merged }).catch(() => {});

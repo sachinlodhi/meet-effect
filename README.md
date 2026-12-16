@@ -1,6 +1,6 @@
 # MeetVanish (`meet-effect`)
 
-Cinematic & anime exit effects for **Google Meet** — powered by local GPU MediaPipe person segmentation, one-hand & two-hand gesture triggers, clean-plate empty-chair reveals, synthesized microphone SFX, and optional auto-leave.
+Cinematic & anime exit effects for **Google Meet** and **WhatsApp Web** in Chrome — powered by local GPU/CPU MediaPipe person segmentation, one-hand & two-hand gesture triggers, clean-plate empty-chair reveals, animated reappear entrances, synthesized microphone SFX, and optional auto-leave.
 
 ## Quick Install (Chrome Extension)
 
@@ -8,7 +8,9 @@ Cinematic & anime exit effects for **Google Meet** — powered by local GPU Medi
 1. Download **`meet-vanish-extension.zip`** from the [Latest Release](https://github.com/sachinlodhi/meet-effect/releases/latest) and unzip it.
 2. Open `chrome://extensions` in Chrome and turn on **Developer mode** (top-right).
 3. Click **Load unpacked** and select the unzipped folder.
-4. Open [meet.google.com](https://meet.google.com) — click the floating **MeetVanish** pill in the top-right (only visible to you).
+4. Open [meet.google.com](https://meet.google.com) or [web.whatsapp.com](https://web.whatsapp.com):
+   - On **Google Meet**, the draggable **MeetVanish** pill appears at top-left immediately.
+   - On **WhatsApp Web**, MeetVanish stays completely hidden with 0% ML overhead while you chat, and **automatically activates & shows the pill** as soon as you start/join a WhatsApp Web video call (press `Ctrl+Shift+H` anytime to show/hide manually).
 
 ### Option B — Build From Source
 ```bash

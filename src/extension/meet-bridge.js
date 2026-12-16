@@ -15,6 +15,10 @@ import {
   if (window.__MEET_VANISH_BRIDGE__) return;
   window.__MEET_VANISH_BRIDGE__ = true;
 
+  const IS_WHATSAPP = window.location.hostname.includes('whatsapp.com');
+  let userForcedHudVisible = false;
+  let userHidHud = false;
+
   let config = { ...DEFAULT_CONFIG };
   let latestState = {
     phase: 'idle',
@@ -113,14 +117,21 @@ import {
     }
   }
 
-  // ---- Auto-Leave Google Meet Button Finder ----
-  function clickMeetLeaveButton() {
+  // ---- Auto-Leave Call Button Finder (Google Meet + WhatsApp Web) ----
+  function clickLeaveCallButton() {
     const selectors = [
+      // Google Meet
       'button[aria-label*="Leave call" i]',
       'button[data-tooltip*="Leave call" i]',
       'button[jsname="CQylAd"]',
+      // WhatsApp Web & universal web calling
       'button[aria-label*="End call" i]',
       'button[aria-label*="Hang up" i]',
+      'button[title*="End call" i]',
+      'button[title*="Hang up" i]',
+      '[role="button"][aria-label*="End call" i]',
+      '[data-testid="call-end"]',
+      '[data-testid="end-call"]',
     ];
 
     for (const sel of selectors) {
@@ -131,16 +142,44 @@ import {
       }
     }
 
-    // Fallback: search for red call_end icon inside any visible button
+    // WhatsApp Web icon fallback (walk up from data-icon="call-end" / "end-call" / "phone-hangup")
+    const waIcons = document.querySelectorAll(
+      '[data-icon="call-end"], [data-icon="end-call"], [data-icon="phone-hangup"], [data-icon="call-decline"]'
+    );
+    for (const ic of waIcons) {
+      const clickable = ic.closest('button, [role="button"]') || ic;
+      if (clickable && clickable.offsetParent !== null) {
+        clickable.click();
+        return true;
+      }
+    }
+
+    // Google Meet text fallback
     const buttons = document.querySelectorAll('button');
     for (const btn of buttons) {
       const txt = (btn.textContent || '').trim().toLowerCase();
-      if (txt === 'call_end' || txt.includes('leave call')) {
+      if (txt === 'call_end' || txt.includes('leave call') || txt === 'end call') {
         btn.click();
         return true;
       }
     }
     return false;
+  }
+
+  function syncHudHostVisibility() {
+    const host = document.getElementById('meet-vanish-hud-host');
+    if (!host) return;
+    if (userHidHud) {
+      host.style.display = 'none';
+      return;
+    }
+    if (IS_WHATSAPP) {
+      // On WhatsApp Web, stay completely invisible while just chatting — auto-pop in during video calls!
+      const inCall = Boolean(latestState.cameraHooked || latestState.phase !== 'idle' || userForcedHudVisible);
+      host.style.display = inCall ? '' : 'none';
+    } else {
+      host.style.display = '';
+    }
   }
 
   // ---- Bridge Window Messages from meet-main.js ----
@@ -151,10 +190,16 @@ import {
     const msg = event.data;
 
     if (msg.type === 'STATE' && msg.state) {
+      const wasHooked = latestState.cameraHooked;
       latestState = { ...latestState, ...msg.state };
       if (msg.state.config) {
         config = { ...config, ...msg.state.config };
       }
+      // Lazy-connect ML worker on WhatsApp Web the exact moment a video call grabs the camera!
+      if (!wasHooked && latestState.cameraHooked && !mlPort) {
+        connectMlPort();
+      }
+      syncHudHostVisibility();
       renderHudState();
     } else if (msg.type === 'ML_FRAME') {
       if (mlPort) {
@@ -175,8 +220,8 @@ import {
       }
     } else if (msg.type === 'EFFECT_FINISHED') {
       if (msg.autoLeave) {
-        const clicked = clickMeetLeaveButton();
-        showToast(clicked ? 'Vanished & left call!' : 'Vanished! (Leave button not found)');
+        const clicked = clickLeaveCallButton();
+        showToast(clicked ? 'Vanished & left call!' : 'Vanished! (Hang-up button not found)');
       } else {
         showToast('Vanished! Snap, Clap, hold Open Palm (🖐), or Ctrl+Shift+R to reappear.');
       }
@@ -267,7 +312,15 @@ import {
       e.preventDefault();
       const host = document.getElementById('meet-vanish-hud-host');
       if (host) {
-        host.style.display = host.style.display === 'none' ? '' : 'none';
+        const currentlyHidden = host.style.display === 'none';
+        if (currentlyHidden) {
+          userHidHud = false;
+          userForcedHudVisible = true;
+        } else {
+          userHidHud = true;
+          userForcedHudVisible = false;
+        }
+        syncHudHostVisibility();
       }
     }
   });
@@ -679,7 +732,7 @@ import {
       return sw;
     }
 
-    const autoLeaveSw = makeSwitchRow('Auto-leave Meet after vanish', () => {
+    const autoLeaveSw = makeSwitchRow('Auto-leave call after vanish', () => {
       saveAndSyncConfig({ autoLeave: !config.autoLeave });
     });
     const sfxSw = makeSwitchRow('Sound FX (mixed into mic)', () => {
@@ -917,6 +970,7 @@ import {
 
   // ---- Boot Sequence ----
   buildHud();
+  syncHudHostVisibility();
 
   safeSendMessage({ type: 'GET_CONFIG' })
     .then((res) => {
@@ -928,5 +982,8 @@ import {
       sendToMain({ type: 'REQUEST_STATE' });
     });
 
-  connectMlPort();
+  // On Google Meet, pre-warm MediaPipe ML right away; on WhatsApp Web, wait lazily until a call grabs the camera!
+  if (!IS_WHATSAPP) {
+    connectMlPort();
+  }
 })();

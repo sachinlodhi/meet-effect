@@ -92,12 +92,16 @@ async function init() {
   renderEffects();
   syncCheckboxes();
 
-  const tabs = await chrome.tabs.query({ url: 'https://meet.google.com/*' });
+  const tabs = await chrome.tabs.query({
+    url: ['https://meet.google.com/*', 'https://web.whatsapp.com/*'],
+  });
   const target = tabs.find((t) => t.active) || tabs[0];
   if (target && target.id != null) {
     activeMeetTabId = target.id;
-    meetStatus.textContent = 'Meet Connected';
+    const isWhatsApp = (target.url || '').includes('web.whatsapp.com');
+    meetStatus.textContent = isWhatsApp ? 'WhatsApp Ready' : 'Meet Connected';
     meetStatus.classList.add('live');
+    btnFire.textContent = isWhatsApp ? 'Vanish in WhatsApp' : 'Vanish in Google Meet';
     btnFire.disabled = false;
     btnPlate.disabled = false;
     btnReset.disabled = false;
