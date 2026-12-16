@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MeetVanish — Exit Effects Test Studio</title>
+    <link rel="stylesheet" href="playground.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <img src="icons/icon-48.png" alt="MeetVanish" class="logo" />
+          <div>
+            <h1>MeetVanish Studio</h1>
+            <p class="subtitle">Google Meet Exit Effects Lab • Local MediaPipe Segmentation &amp; Hand Tracking</p>
+          </div>
+        </div>
+        <div class="topbar-badges">
+          <span id="badgeSource" class="pill">Demo Avatar</span>
+          <span id="badgeMl" class="pill warn">ML Loading...</span>
+          <span id="badgePlate" class="pill">Auto Plate</span>
+          <span id="badgeFps" class="pill mono">0 FPS</span>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- Left: Mock Google Meet Video Stage -->
+        <section class="stage-col">
+          <div class="meet-frame">
+            <div class="stage-viewport">
+              <canvas id="stageCanvas" width="960" height="540"></canvas>
+
+              <!-- Private HUD overlays (never burned into your actual Meet stream!) -->
+              <div id="countdownOverlay" class="countdown-overlay hidden">
+                <div class="cd-ring">
+                  <span id="cdNum">3</span>
+                </div>
+                <p>Step aside — capturing empty background plate...</p>
+              </div>
+
+              <div id="gesturePill" class="gesture-hud hidden">
+                <div class="gesture-hud-row">
+                  <span id="gestureName">Gesture</span>
+                  <span id="gesturePct">0%</span>
+                </div>
+                <div class="gesture-track"><div id="gestureFill" class="gesture-fill"></div></div>
+              </div>
+
+              <div id="vanishedBanner" class="vanished-banner hidden">
+                <span>VANISHED FROM FEED</span>
+                <button id="btnBannerReappear" class="mini-btn">Reappear (Ctrl+Shift+R)</button>
+              </div>
+
+              <!-- Mock "You left the meeting" screen when Auto-Leave simulation fires -->
+              <div id="leftCallOverlay" class="left-call-overlay hidden">
+                <h2>You left the meeting</h2>
+                <p id="leftCallSummary">Exit effect completed cleanly.</p>
+                <button id="btnRejoin" class="btn-primary">Rejoin Mock Call</button>
+              </div>
+
+              <div class="meet-nametag">You (Live Meet Output Preview)</div>
+            </div>
+
+            <!-- Mock Google Meet Bottom Control Bar -->
+            <div class="meet-toolbar">
+              <div class="meet-meta">
+                <span id="meetClock" class="mono">1:50 PM</span>
+                <span class="sep">|</span>
+                <span>meet-vanish-test</span>
+              </div>
+              <div class="meet-controls">
+                <button id="btnSourceWebcam" class="tool-btn">Use Live Webcam</button>
+                <button id="btnSourceDemo" class="tool-btn active">Demo Avatar</button>
+                <button id="btnTriggerMain" class="tool-btn trigger">VANISH NOW</button>
+                <button id="btnResetMain" class="tool-btn">Reappear</button>
+              </div>
+              <div class="meet-hints mono">Ctrl/Alt+Shift+1..0</div>
+            </div>
+          </div>
+
+          <!-- Gesture Cheat-Sheet & Install Card -->
+          <div class="bottom-cards">
+            <div class="install-card">
+              <div class="install-title">Hand Gesture Triggers (9 Built-In Signs)</div>
+              <div id="gestureGuideGrid" class="gesture-guide-grid"></div>
+            </div>
+            <div class="install-card">
+              <div class="install-title">Load Directly into Google Meet</div>
+              <ol class="install-steps">
+                <li>Open <code>chrome://extensions</code> → enable <strong>Developer mode</strong>.</li>
+                <li>Click <strong>Load unpacked</strong> (or <strong>Reload ↻</strong>) on <code>dist/</code>.</li>
+                <li>Open <code>meet.google.com</code> → grab 3s Clean Plate → snap or hit a hotkey!</li>
+              </ol>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: Director Control Deck -->
+        <aside class="deck-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>Exit Effects (18)</h2>
+              <span class="hint">Ctrl / Alt + Shift</span>
+            </div>
+            <div id="studioCatTabs" class="cat-tabs">
+              <button class="cat-tab active" data-cat="all">All (18)</button>
+              <button class="cat-tab" data-cat="anime">Anime (10)</button>
+              <button class="cat-tab" data-cat="cinema">Cinema (8)</button>
+            </div>
+            <div id="effectsGrid" class="effects-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Clean Plate &amp; Effect Options</h2>
+            </div>
+            <div class="btn-pair">
+              <button id="btnCapturePlate" class="btn-sec">Grab Clean Plate (3s)</button>
+              <button id="btnClearPlate" class="btn-ghost">Reset Plate</button>
+            </div>
+
+            <div class="option-row">
+              <span>Ranger Beam Color</span>
+              <div id="rangerSwatches" class="swatches"></div>
+            </div>
+
+            <div class="option-row">
+              <label for="chkAnimeLog">Anime Kawarimi Substitution Log</label>
+              <input id="chkAnimeLog" type="checkbox" checked />
+            </div>
+
+            <div class="option-row">
+              <span>Anime Leaf Style</span>
+              <div class="seg-group">
+                <button id="btnLeafSakura" class="seg-btn active">Sakura</button>
+                <button id="btnLeafAutumn" class="seg-btn">Autumn</button>
+              </div>
+            </div>
+
+            <div class="option-row">
+              <label for="chkAutoLeave">Simulate Auto-Leave Call</label>
+              <input id="chkAutoLeave" type="checkbox" />
+            </div>
+
+            <div class="option-row">
+              <label for="rngDelay">Hotkey Sync Delay (<span id="lblDelay">0</span>ms)</label>
+              <input id="rngDelay" type="range" min="0" max="800" step="50" value="0" />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Hand Gestures &amp; Audio</h2>
+            </div>
+            <div class="btn-pair">
+              <button id="btnArmGesture" class="btn-sec">Arm Hand Trigger</button>
+              <button id="btnTestSfx" class="btn-ghost">Preview SFX</button>
+            </div>
+
+            <div class="option-row">
+              <label for="chkAlwaysOn">Always-on Gestures (no arming)</label>
+              <input id="chkAlwaysOn" type="checkbox" />
+            </div>
+
+            <div class="option-row">
+              <span>Gesture Trigger</span>
+              <select id="selGestureMode" class="select">
+                <option value="safe-triggers">Snap + V-Sign + Clap (Safe)</option>
+                <option value="snap-only">Real Finger Snap Only</option>
+                <option value="shinobi-only">V-Sign / Shinobi Seal Only</option>
+                <option value="clap-only">2-Hand Jutsu Clap Only</option>
+                <option value="active-effect">Any Gesture -> Active Effect</option>
+                <option value="per-effect">Each Gesture -> Matching Effect</option>
+              </select>
+            </div>
+
+            <div class="option-row">
+              <label for="chkSfx">Procedural Sound FX</label>
+              <input id="chkSfx" type="checkbox" checked />
+            </div>
+
+            <div class="option-row">
+              <label for="chkDebug">Show Segmentation &amp; Hand Skeleton</label>
+              <input id="chkDebug" type="checkbox" />
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="playground.js"></script>
+  </body>
+</html>

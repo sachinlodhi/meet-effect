@@ -1,0 +1,17 @@
+{
+  "name": "meet-vanish",
+  "version": "1.0.0",
+  "description": "Cinematic exit effects (Thanos snap, Power Rangers teleport, Anime body flicker, Matrix data stream, CRT power-off) for Google Meet with MediaPipe segmentation & hand gesture triggers.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs && node scripts/serve.mjs",
+    "watch": "node build.mjs --watch"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

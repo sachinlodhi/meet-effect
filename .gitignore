@@ -1,0 +1,7 @@
+node_modules/
+dist/
+assets/models/*.tflite
+assets/models/*.task
+*.zip
+.DS_Store
+*.log

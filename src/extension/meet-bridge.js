@@ -1,0 +1,825 @@
+// Runs in Google Meet's ISOLATED world.
+// - Connects meet-main.js <-> offscreen MediaPipe ML worker (zero Meet CSP conflicts!)
+// - Renders the sleek Shadow DOM Floating Director HUD (private to you, invisible to Meet participants!)
+// - Registers keyboard shortcuts & executes Auto-Leave Google Meet when enabled
+
+import {
+  MSG_SOURCE_MAIN,
+  MSG_SOURCE_BRIDGE,
+  EFFECTS,
+  RANGER_COLORS,
+  DEFAULT_CONFIG,
+} from '../shared/constants.js';
+
+(function initMeetVanishBridge() {
+  if (window.__MEET_VANISH_BRIDGE__) return;
+  window.__MEET_VANISH_BRIDGE__ = true;
+
+  let config = { ...DEFAULT_CONFIG };
+  let latestState = {
+    phase: 'idle',
+    activeEffectId: config.activeEffect,
+    hasCleanPlate: false,
+    hasMlMask: false,
+    plateCountdownSec: 0,
+    fps: 0,
+    resolution: '',
+    cameraHooked: false,
+    micHooked: false,
+    gesture: { detected: null, label: null, progress: 0, handsCount: 0 },
+  };
+  let mlStatus = { ready: false, delegate: 'loading' };
+  let mlPort = null;
+  let hudExpanded = false;
+  let hudRefs = null;
+  let reconnectTimer = null;
+
+  function isExtAlive() {
+    try {
+      return Boolean(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function safeSendMessage(payload) {
+    if (!isExtAlive()) return Promise.resolve(null);
+    try {
+      return chrome.runtime.sendMessage(payload).catch(() => null);
+    } catch (_) {
+      return Promise.resolve(null);
+    }
+  }
+
+  function sendToMain(payload) {
+    window.postMessage({ source: MSG_SOURCE_BRIDGE, ...payload }, '*');
+  }
+
+  function saveAndSyncConfig(partial) {
+    config = { ...config, ...partial };
+    sendToMain({ type: 'SET_CONFIG', config });
+    safeSendMessage({ type: 'SET_CONFIG', config: partial });
+    renderHudState();
+  }
+
+  // ---- Offscreen MediaPipe ML Worker Connection ----
+  async function connectMlPort() {
+    if (mlPort || !isExtAlive()) return;
+    try {
+      const resp = await safeSendMessage({ type: 'ENSURE_OFFSCREEN' });
+      if (!resp || !resp.ok || !isExtAlive()) return;
+
+      const port = chrome.runtime.connect({ name: 'meet-vanish-ml' });
+      mlPort = port;
+
+      port.onMessage.addListener((msg) => {
+        if (!msg) return;
+        if (msg.type === 'ML_STATUS') {
+          mlStatus = { ready: Boolean(msg.mlReady), delegate: msg.delegate || 'ready' };
+          renderHudState();
+        } else if (msg.type === 'ML_RESULT') {
+          mlStatus = { ready: Boolean(msg.mlReady), delegate: msg.delegate || mlStatus.delegate };
+          sendToMain({
+            type: 'ML_RESULT',
+            maskBase64: msg.maskBase64,
+            maskWidth: msg.maskWidth,
+            maskHeight: msg.maskHeight,
+            hands: msg.hands || [],
+          });
+        }
+      });
+
+      port.onDisconnect.addListener(() => {
+        // Consume lastError cleanly so Chrome doesn't record an unchecked runtime.lastError
+        void chrome.runtime.lastError;
+        mlPort = null;
+        if (!reconnectTimer && isExtAlive()) {
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            connectMlPort();
+          }, 1500);
+        }
+      });
+    } catch (_) {
+      // Extension context may reload
+    }
+  }
+
+  // ---- Auto-Leave Google Meet Button Finder ----
+  function clickMeetLeaveButton() {
+    const selectors = [
+      'button[aria-label*="Leave call" i]',
+      'button[data-tooltip*="Leave call" i]',
+      'button[jsname="CQylAd"]',
+      'button[aria-label*="End call" i]',
+      'button[aria-label*="Hang up" i]',
+    ];
+
+    for (const sel of selectors) {
+      const btn = document.querySelector(sel);
+      if (btn && btn.offsetParent !== null) {
+        btn.click();
+        return true;
+      }
+    }
+
+    // Fallback: search for red call_end icon inside any visible button
+    const buttons = document.querySelectorAll('button');
+    for (const btn of buttons) {
+      const txt = (btn.textContent || '').trim().toLowerCase();
+      if (txt === 'call_end' || txt.includes('leave call')) {
+        btn.click();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ---- Bridge Window Messages from meet-main.js ----
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || !event.data || event.data.source !== MSG_SOURCE_MAIN) {
+      return;
+    }
+    const msg = event.data;
+
+    if (msg.type === 'STATE' && msg.state) {
+      latestState = { ...latestState, ...msg.state };
+      if (msg.state.config) {
+        config = { ...config, ...msg.state.config };
+      }
+      renderHudState();
+    } else if (msg.type === 'ML_FRAME') {
+      if (mlPort) {
+        try {
+          mlPort.postMessage({
+            type: 'FRAME',
+            dataUrl: msg.dataUrl,
+            runSegmentation: msg.runSegmentation,
+            runHands: msg.runHands,
+          });
+        } catch (_) {
+          mlPort = null;
+          connectMlPort();
+        }
+      } else {
+        connectMlPort();
+      }
+    } else if (msg.type === 'EFFECT_FINISHED') {
+      if (msg.autoLeave) {
+        const clicked = clickMeetLeaveButton();
+        showToast(clicked ? 'Vanished & left call!' : 'Vanished! (Leave button not found)');
+      } else {
+        showToast('Vanished! Hit Reappear or Ctrl+Shift+R to return.');
+      }
+    }
+  });
+
+  // Listen for config updates from Popup / Background
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg) return false;
+    if (msg.type === 'CONFIG_UPDATED' && msg.config) {
+      config = { ...config, ...msg.config };
+      sendToMain({ type: 'SET_CONFIG', config });
+      renderHudState();
+      return false;
+    }
+    if (msg.type === 'POPUP_TRIGGER') {
+      sendToMain({ type: 'TRIGGER_EFFECT', effectId: msg.effectId || config.activeEffect });
+      sendResponse({ ok: true });
+      return false;
+    }
+    if (msg.type === 'POPUP_RESET') {
+      sendToMain({ type: 'RESET_EFFECT' });
+      sendResponse({ ok: true });
+      return false;
+    }
+    if (msg.type === 'POPUP_CAPTURE_PLATE') {
+      sendToMain({ type: 'CAPTURE_PLATE', countdownSec: 3 });
+      sendResponse({ ok: true });
+      return false;
+    }
+    if (msg.type === 'POPUP_STATUS') {
+      sendResponse({ state: latestState, mlStatus, config });
+      return false;
+    }
+    return false;
+  });
+
+  // ---- Global Keyboard Shortcuts (Ignored when typing in chat/inputs) ----
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) {
+      return;
+    }
+    if (!e.shiftKey || e.metaKey) return;
+
+    const isCtrlCombo = e.ctrlKey && !e.altKey;
+    const isAltCombo = e.altKey && !e.ctrlKey;
+    if (!isCtrlCombo && !isAltCombo) return;
+
+    // Ctrl+Shift+1..0 (first 10) or Alt+Shift+1..8 (anime pack)
+    const modWanted = isAltCombo ? 'alt' : 'ctrl';
+    const matched = EFFECTS.find(
+      (ef) => ef.hotkeyMod === modWanted && (ef.keyDigit === e.key || e.code === `Digit${ef.keyDigit}`)
+    );
+    if (matched) {
+      e.preventDefault();
+      saveAndSyncConfig({ activeEffect: matched.id });
+      sendToMain({ type: 'TRIGGER_EFFECT', effectId: matched.id });
+      showToast(`Triggering ${matched.name}...`);
+      return;
+    }
+
+    if (!isCtrlCombo) return;
+    const upper = (e.key || '').toUpperCase();
+    if (upper === 'V') {
+      e.preventDefault();
+      sendToMain({ type: 'TRIGGER_EFFECT', effectId: config.activeEffect });
+    } else if (upper === 'B') {
+      e.preventDefault();
+      sendToMain({ type: 'CAPTURE_PLATE', countdownSec: 3 });
+      showToast('Step aside — capturing clean plate in 3s...');
+    } else if (upper === 'G') {
+      e.preventDefault();
+      const next = !config.gestureArmed;
+      saveAndSyncConfig({ gestureArmed: next });
+      showToast(next ? 'Gesture Trigger ARMED!' : 'Gesture Trigger disarmed');
+    } else if (upper === 'R') {
+      e.preventDefault();
+      sendToMain({ type: 'RESET_EFFECT' });
+      showToast('Back in frame!');
+    }
+  });
+
+  // ---- Shadow DOM Floating Director HUD ----
+  let toastTimeout = null;
+  function showToast(text) {
+    if (!hudRefs || !hudRefs.toast) return;
+    hudRefs.toast.textContent = text;
+    hudRefs.toast.classList.add('visible');
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => {
+      if (hudRefs && hudRefs.toast) hudRefs.toast.classList.remove('visible');
+    }, 2800);
+  }
+
+  function buildHud() {
+    if (document.getElementById('meet-vanish-hud-host')) return;
+
+    const host = document.createElement('div');
+    host.id = 'meet-vanish-hud-host';
+    host.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
+    document.documentElement.appendChild(host);
+
+    const shadow = host.attachShadow({ mode: 'open' });
+
+    const style = document.createElement('style');
+    style.textContent = `
+      * { box-sizing: border-box; user-select: none; }
+      .wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+      .pill {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 7px 12px; border-radius: 999px;
+        background: rgba(14, 17, 28, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(12px);
+        color: #f8fafc; font-size: 12px; font-weight: 600;
+        cursor: pointer; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+        transition: transform 0.14s ease, border-color 0.2s ease;
+      }
+      .pill:hover { transform: translateY(-1px); border-color: rgba(245, 158, 11, 0.65); }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+      .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+      .dot.armed { background: #f59e0b; box-shadow: 0 0 10px #f59e0b; }
+      .dot.vanished { background: #ef4444; box-shadow: 0 0 10px #ef4444; }
+      .panel {
+        width: 304px; max-height: calc(100vh - 70px); overflow-y: auto;
+        border-radius: 16px; padding: 14px;
+        background: rgba(13, 16, 26, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        backdrop-filter: blur(18px);
+        color: #e2e8f0;
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58);
+        display: none; flex-direction: column; gap: 10px;
+      }
+      .panel.open { display: flex; }
+      .header { display: flex; align-items: center; justify-content: space-between; cursor: grab; }
+      .title { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: #fff; display: flex; align-items: center; gap: 6px; }
+      .close-btn {
+        background: rgba(255,255,255,0.08); border: none; color: #cbd5e1;
+        width: 24px; height: 24px; border-radius: 7px; cursor: pointer; font-size: 13px;
+      }
+      .close-btn:hover { background: rgba(255,255,255,0.16); color: #fff; }
+      .status-row { display: flex; gap: 6px; flex-wrap: wrap; }
+      .badge {
+        font-size: 10px; font-weight: 600; padding: 3px 7px; border-radius: 999px;
+        background: rgba(255,255,255,0.07); color: #94a3b8;
+      }
+      .badge.ok { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+      .badge.warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+      .cat-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+      .cat-tab {
+        padding: 5px 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.09);
+        background: rgba(255,255,255,0.04); color: #94a3b8;
+        font-size: 10.5px; font-weight: 700; cursor: pointer;
+      }
+      .cat-tab.active { background: rgba(245, 158, 11, 0.20); border-color: #f59e0b; color: #fde68a; }
+      .effects-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; max-height: 218px; overflow-y: auto; padding-right: 2px; }
+      .ef-btn {
+        text-align: left; padding: 6px 8px; border-radius: 9px;
+        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+        color: #cbd5e1; cursor: pointer; transition: all 0.12s ease;
+        display: flex; flex-direction: column; gap: 1px;
+      }
+      .ef-btn:hover { background: rgba(255,255,255,0.10); color: #fff; }
+      .ef-btn.active { background: rgba(245, 158, 11, 0.18); border-color: #f59e0b; color: #fff; }
+      .ef-name { font-size: 11px; font-weight: 700; display: flex; align-items: center; gap: 5px; }
+      .ef-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+      .ef-key { font-size: 9px; color: #94a3b8; }
+      .action-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+      .primary-btn {
+        padding: 10px 12px; border-radius: 11px; border: none;
+        background: linear-gradient(135deg, #f59e0b, #ef4444);
+        color: #fff; font-weight: 800; font-size: 12.5px; letter-spacing: 0.04em;
+        cursor: pointer; box-shadow: 0 8px 20px rgba(239, 68, 68, 0.32);
+      }
+      .primary-btn.reappear { background: linear-gradient(135deg, #0ea5e9, #22c55e); box-shadow: 0 8px 20px rgba(14, 165, 233, 0.28); }
+      .secondary-btn {
+        padding: 9px 10px; border-radius: 10px;
+        background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+        color: #e2e8f0; font-size: 11px; font-weight: 600; cursor: pointer;
+      }
+      .secondary-btn:hover { background: rgba(255,255,255,0.15); }
+      .secondary-btn.armed { background: rgba(245, 158, 11, 0.22); border-color: #f59e0b; color: #fde68a; }
+      .toggles { display: flex; flex-direction: column; gap: 7px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.08); }
+      .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #cbd5e1; }
+      .switch {
+        width: 34px; height: 19px; border-radius: 999px; border: none; cursor: pointer;
+        background: rgba(255,255,255,0.16); position: relative; transition: background 0.15s ease;
+      }
+      .switch.on { background: #22c55e; }
+      .switch::after {
+        content: ''; position: absolute; top: 2.5px; left: 2.5px;
+        width: 14px; height: 14px; border-radius: 50%; background: #fff;
+        transition: transform 0.15s ease;
+      }
+      .switch.on::after { transform: translateX(15px); }
+      .select {
+        background: #182034; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.14);
+        border-radius: 7px; padding: 3px 6px; font-size: 10.5px; max-width: 145px;
+      }
+      .colors-row { display: flex; gap: 6px; align-items: center; }
+      .swatch {
+        width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;
+      }
+      .swatch.active { border-color: #fff; transform: scale(1.12); }
+      .gesture-bar {
+        display: none; flex-direction: column; gap: 4px; padding: 7px 9px;
+        border-radius: 10px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35);
+      }
+      .gesture-bar.show { display: flex; }
+      .g-label { font-size: 10.5px; font-weight: 700; color: #fde68a; display: flex; justify-content: space-between; }
+      .g-track { height: 5px; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; }
+      .g-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #fbbf24, #f97316); transition: width 0.06s linear; }
+      .countdown-banner {
+        display: none; padding: 8px 10px; border-radius: 10px;
+        background: rgba(14, 165, 233, 0.22); border: 1px solid #38bdf8;
+        color: #e0f2fe; font-size: 12px; font-weight: 700; text-align: center;
+      }
+      .countdown-banner.show { display: block; }
+      .toast {
+        padding: 7px 12px; border-radius: 10px;
+        background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fef3c7; font-size: 11.5px; font-weight: 600;
+        opacity: 0; pointer-events: none; transform: translateY(-4px);
+        transition: all 0.18s ease;
+      }
+      .toast.visible { opacity: 1; transform: translateY(0); }
+    `;
+    shadow.appendChild(style);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'wrap';
+    shadow.appendChild(wrap);
+
+    // Compact floating pill
+    const pill = document.createElement('button');
+    pill.className = 'pill';
+    const pillDot = document.createElement('span');
+    pillDot.className = 'dot';
+    const pillLabel = document.createElement('span');
+    pillLabel.textContent = 'MeetVanish';
+    pill.append(pillDot, pillLabel);
+    pill.addEventListener('click', () => {
+      hudExpanded = !hudExpanded;
+      panel.classList.toggle('open', hudExpanded);
+    });
+    wrap.appendChild(pill);
+
+    // Expanded Director Panel
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    wrap.appendChild(panel);
+
+    const header = document.createElement('div');
+    header.className = 'header';
+    const title = document.createElement('div');
+    title.className = 'title';
+    title.textContent = 'MeetVanish Director';
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'close-btn';
+    closeBtn.textContent = '−';
+    closeBtn.addEventListener('click', () => {
+      hudExpanded = false;
+      panel.classList.remove('open');
+    });
+    header.append(title, closeBtn);
+    panel.appendChild(header);
+
+    // Draggable HUD via header
+    let dragging = false, startX = 0, startY = 0, origRight = 16, origTop = 16;
+    header.addEventListener('pointerdown', (ev) => {
+      if (ev.target === closeBtn) return;
+      dragging = true;
+      startX = ev.clientX;
+      startY = ev.clientY;
+      origRight = parseFloat(host.style.right) || 16;
+      origTop = parseFloat(host.style.top) || 16;
+      header.setPointerCapture(ev.pointerId);
+    });
+    header.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      host.style.right = `${Math.max(8, origRight - dx)}px`;
+      host.style.top = `${Math.max(8, origTop + dy)}px`;
+    });
+    header.addEventListener('pointerup', () => { dragging = false; });
+
+    // Status badges
+    const statusRow = document.createElement('div');
+    statusRow.className = 'status-row';
+    const camBadge = document.createElement('span');
+    camBadge.className = 'badge';
+    const mlBadge = document.createElement('span');
+    mlBadge.className = 'badge';
+    const plateBadge = document.createElement('span');
+    plateBadge.className = 'badge';
+    statusRow.append(camBadge, mlBadge, plateBadge);
+    panel.appendChild(statusRow);
+
+    // Clean plate countdown banner
+    const countdownBanner = document.createElement('div');
+    countdownBanner.className = 'countdown-banner';
+    panel.appendChild(countdownBanner);
+
+    // Gesture live progress bar
+    const gestureBar = document.createElement('div');
+    gestureBar.className = 'gesture-bar';
+    const gLabel = document.createElement('div');
+    gLabel.className = 'g-label';
+    const gName = document.createElement('span');
+    const gPct = document.createElement('span');
+    gLabel.append(gName, gPct);
+    const gTrack = document.createElement('div');
+    gTrack.className = 'g-track';
+    const gFill = document.createElement('div');
+    gFill.className = 'g-fill';
+    gTrack.appendChild(gFill);
+    gestureBar.append(gLabel, gTrack);
+    panel.appendChild(gestureBar);
+
+    // Category filter tabs (All / Anime / Cinema)
+    let activeCategory = 'all';
+    const catTabs = document.createElement('div');
+    catTabs.className = 'cat-tabs';
+    const catBtns = new Map();
+    const cats = [
+      { id: 'all', label: `All (${EFFECTS.length})` },
+      { id: 'anime', label: `Anime (${EFFECTS.filter((e) => e.category === 'anime').length})` },
+      { id: 'cinema', label: `Cinema (${EFFECTS.filter((e) => e.category === 'cinema').length})` },
+    ];
+
+    // Effect selector grid
+    const grid = document.createElement('div');
+    grid.className = 'effects-grid';
+    const efButtons = new Map();
+
+    function applyCategoryFilter(cat) {
+      activeCategory = cat;
+      for (const [cid, cb] of catBtns.entries()) {
+        cb.classList.toggle('active', cid === cat);
+      }
+      for (const ef of EFFECTS) {
+        const btn = efButtons.get(ef.id);
+        if (btn) {
+          btn.style.display = cat === 'all' || ef.category === cat ? 'flex' : 'none';
+        }
+      }
+    }
+
+    for (const c of cats) {
+      const cb = document.createElement('button');
+      cb.className = `cat-tab ${c.id === 'all' ? 'active' : ''}`;
+      cb.textContent = c.label;
+      cb.addEventListener('click', () => applyCategoryFilter(c.id));
+      catTabs.appendChild(cb);
+      catBtns.set(c.id, cb);
+    }
+    panel.appendChild(catTabs);
+
+    for (const ef of EFFECTS) {
+      const b = document.createElement('button');
+      b.className = 'ef-btn';
+      const n = document.createElement('span');
+      n.className = 'ef-name';
+      const dot = document.createElement('span');
+      dot.className = 'ef-dot';
+      dot.style.background = ef.accent;
+      n.append(dot, document.createTextNode(ef.shortName));
+      const k = document.createElement('span');
+      k.className = 'ef-key';
+      k.textContent = ef.hotkey;
+      b.append(n, k);
+      b.addEventListener('click', () => {
+        saveAndSyncConfig({ activeEffect: ef.id });
+      });
+      grid.appendChild(b);
+      efButtons.set(ef.id, b);
+    }
+    panel.appendChild(grid);
+
+    // Main VANISH / REAPPEAR + Arm Gesture action row
+    const actionRow = document.createElement('div');
+    actionRow.className = 'action-row';
+    const triggerBtn = document.createElement('button');
+    triggerBtn.className = 'primary-btn';
+    triggerBtn.textContent = 'VANISH NOW';
+    triggerBtn.addEventListener('click', () => {
+      if (latestState.phase === 'idle') {
+        sendToMain({ type: 'TRIGGER_EFFECT', effectId: config.activeEffect });
+      } else {
+        sendToMain({ type: 'RESET_EFFECT' });
+      }
+    });
+
+    const armBtn = document.createElement('button');
+    armBtn.className = 'secondary-btn';
+    armBtn.textContent = 'Arm Hand';
+    armBtn.title = 'Arm hand gesture trigger (Ctrl+Shift+G)';
+    armBtn.addEventListener('click', () => {
+      saveAndSyncConfig({ gestureArmed: !config.gestureArmed });
+    });
+    actionRow.append(triggerBtn, armBtn);
+    panel.appendChild(actionRow);
+
+    // Clean Plate + Test Studio row
+    const utilRow = document.createElement('div');
+    utilRow.className = 'action-row';
+    const plateBtn = document.createElement('button');
+    plateBtn.className = 'secondary-btn';
+    plateBtn.textContent = 'Grab Clean Plate (3s)';
+    plateBtn.title = 'Step aside for 3 seconds to capture an empty chair background (Ctrl+Shift+B)';
+    plateBtn.addEventListener('click', () => {
+      sendToMain({ type: 'CAPTURE_PLATE', countdownSec: 3 });
+      showToast('Step aside — capturing empty chair in 3s...');
+    });
+    const studioBtn = document.createElement('button');
+    studioBtn.className = 'secondary-btn';
+    studioBtn.textContent = 'Studio';
+    studioBtn.title = 'Open Test Studio in a new tab';
+    studioBtn.addEventListener('click', () => {
+      safeSendMessage({ type: 'OPEN_PLAYGROUND' });
+    });
+    utilRow.append(plateBtn, studioBtn);
+    panel.appendChild(utilRow);
+
+    // Toggles section
+    const toggles = document.createElement('div');
+    toggles.className = 'toggles';
+
+    function makeSwitchRow(labelText, onToggle) {
+      const row = document.createElement('div');
+      row.className = 'toggle-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = labelText;
+      const sw = document.createElement('button');
+      sw.className = 'switch';
+      sw.addEventListener('click', onToggle);
+      row.append(lbl, sw);
+      toggles.appendChild(row);
+      return sw;
+    }
+
+    const autoLeaveSw = makeSwitchRow('Auto-leave Meet after vanish', () => {
+      saveAndSyncConfig({ autoLeave: !config.autoLeave });
+    });
+    const sfxSw = makeSwitchRow('Sound FX (mixed into mic)', () => {
+      saveAndSyncConfig({ sfxEnabled: !config.sfxEnabled });
+    });
+    const alwaysGestureSw = makeSwitchRow('Hands always-on (no arming)', () => {
+      saveAndSyncConfig({ gestureAlwaysOn: !config.gestureAlwaysOn });
+    });
+
+    // Clean gesture trigger selector right inside Google Meet HUD!
+    const gModeRow = document.createElement('div');
+    gModeRow.className = 'toggle-row';
+    const gModeLbl = document.createElement('span');
+    gModeLbl.textContent = 'Gesture trigger';
+    const gModeSel = document.createElement('select');
+    gModeSel.className = 'select';
+    for (const [val, txt] of [
+      ['safe-triggers', 'Snap + V-Sign + Clap'],
+      ['snap-only', 'Real Snap Only'],
+      ['shinobi-only', 'V-Sign / Shinobi Only'],
+      ['clap-only', '2-Hand Clap Only'],
+      ['active-effect', 'Any -> Active'],
+      ['per-effect', 'Per-Effect Signs'],
+    ]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = txt;
+      gModeSel.appendChild(opt);
+    }
+    gModeSel.addEventListener('change', () => {
+      saveAndSyncConfig({ gestureMode: gModeSel.value });
+    });
+    gModeRow.append(gModeLbl, gModeSel);
+    toggles.appendChild(gModeRow);
+
+    const logSw = makeSwitchRow('Anime substitution log', () => {
+      saveAndSyncConfig({ animeDropLog: !config.animeDropLog });
+    });
+
+    // Ranger color selector row
+    const colorRow = document.createElement('div');
+    colorRow.className = 'toggle-row';
+    const cLbl = document.createElement('span');
+    cLbl.textContent = 'Ranger beam color';
+    const swatches = document.createElement('div');
+    swatches.className = 'colors-row';
+    const swatchBtns = new Map();
+    for (const rc of RANGER_COLORS) {
+      const s = document.createElement('button');
+      s.className = 'swatch';
+      s.style.background = rc.primary;
+      s.title = rc.label;
+      s.addEventListener('click', () => saveAndSyncConfig({ rangerColor: rc.id }));
+      swatches.appendChild(s);
+      swatchBtns.set(rc.id, s);
+    }
+    colorRow.append(cLbl, swatches);
+    toggles.appendChild(colorRow);
+
+    panel.appendChild(toggles);
+
+    // Toast feedback banner
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    wrap.appendChild(toast);
+
+    hudRefs = {
+      pillDot,
+      pillLabel,
+      camBadge,
+      mlBadge,
+      plateBadge,
+      countdownBanner,
+      gestureBar,
+      gName,
+      gPct,
+      gFill,
+      efButtons,
+      triggerBtn,
+      armBtn,
+      autoLeaveSw,
+      sfxSw,
+      alwaysGestureSw,
+      gModeSel,
+      logSw,
+      swatchBtns,
+      toast,
+    };
+
+    renderHudState();
+  }
+
+  function renderHudState() {
+    if (!hudRefs) return;
+
+    const {
+      pillDot,
+      pillLabel,
+      camBadge,
+      mlBadge,
+      plateBadge,
+      countdownBanner,
+      gestureBar,
+      gName,
+      gPct,
+      gFill,
+      efButtons,
+      triggerBtn,
+      armBtn,
+      autoLeaveSw,
+      sfxSw,
+      alwaysGestureSw,
+      gModeSel,
+      logSw,
+      swatchBtns,
+    } = hudRefs;
+
+    const activeEf = EFFECTS.find((e) => e.id === config.activeEffect) || EFFECTS[0];
+    const isArmed = config.gestureEnabled && (config.gestureArmed || config.gestureAlwaysOn);
+
+    // Pill indicator
+    pillDot.className = 'dot';
+    if (latestState.phase === 'playing' || latestState.phase === 'vanished') {
+      pillDot.classList.add('vanished');
+      pillLabel.textContent = 'VANISHED (Click HUD)';
+    } else if (latestState.plateCountdownSec > 0) {
+      pillDot.classList.add('armed');
+      pillLabel.textContent = `Clean Plate: ${latestState.plateCountdownSec}s`;
+    } else if (isArmed) {
+      pillDot.classList.add('armed');
+      pillLabel.textContent = `${activeEf.shortName} • ARMED`;
+    } else if (latestState.cameraHooked) {
+      pillDot.classList.add('live');
+      pillLabel.textContent = `MeetVanish • ${activeEf.shortName}`;
+    } else {
+      pillLabel.textContent = 'MeetVanish';
+    }
+
+    // Status badges
+    camBadge.textContent = latestState.cameraHooked ? `Cam ${latestState.resolution || 'ON'}` : 'Waiting for Cam';
+    camBadge.className = `badge ${latestState.cameraHooked ? 'ok' : ''}`;
+
+    mlBadge.textContent = mlStatus.ready ? `ML ${mlStatus.delegate}` : 'ML Loading...';
+    mlBadge.className = `badge ${mlStatus.ready ? 'ok' : 'warn'}`;
+
+    plateBadge.textContent = latestState.hasCleanPlate ? 'Clean Plate Ready' : 'Auto Plate';
+    plateBadge.className = `badge ${latestState.hasCleanPlate ? 'ok' : ''}`;
+
+    // Countdown banner
+    if (latestState.plateCountdownSec > 0) {
+      countdownBanner.classList.add('show');
+      countdownBanner.textContent = `Step out of frame... ${latestState.plateCountdownSec}`;
+    } else {
+      countdownBanner.classList.remove('show');
+    }
+
+    // Gesture live feedback (shows Poised — SNAP now! / Hold % clearly)
+    const g = latestState.gesture || {};
+    if (g.detected) {
+      gestureBar.classList.add('show');
+      gName.textContent = g.label || g.detected;
+      const pct = Math.round((g.progress || 0) * 100);
+      gPct.textContent = g.statusText || (isArmed ? `${pct}%` : 'Disarmed');
+      gFill.style.width = `${isArmed ? pct : 0}%`;
+    } else {
+      gestureBar.classList.remove('show');
+    }
+
+    // Active effect buttons
+    for (const [id, btn] of efButtons.entries()) {
+      btn.classList.toggle('active', id === config.activeEffect);
+    }
+
+    // Trigger / Reappear button
+    if (latestState.phase === 'idle') {
+      triggerBtn.textContent = `VANISH (${activeEf.shortName})`;
+      triggerBtn.classList.remove('reappear');
+    } else {
+      triggerBtn.textContent = 'REAPPEAR / RESET';
+      triggerBtn.classList.add('reappear');
+    }
+
+    armBtn.classList.toggle('armed', isArmed);
+    armBtn.textContent = config.gestureAlwaysOn ? 'Hands: ON' : config.gestureArmed ? 'ARMED' : 'Arm Hand';
+
+    autoLeaveSw.classList.toggle('on', Boolean(config.autoLeave));
+    sfxSw.classList.toggle('on', Boolean(config.sfxEnabled));
+    alwaysGestureSw.classList.toggle('on', Boolean(config.gestureAlwaysOn));
+    gModeSel.value = config.gestureMode || 'safe-triggers';
+    logSw.classList.toggle('on', Boolean(config.animeDropLog));
+
+    for (const [id, sw] of swatchBtns.entries()) {
+      sw.classList.toggle('active', id === config.rangerColor);
+    }
+  }
+
+  // ---- Boot Sequence ----
+  buildHud();
+
+  safeSendMessage({ type: 'GET_CONFIG' })
+    .then((res) => {
+      if (res && res.config) {
+        config = { ...DEFAULT_CONFIG, ...res.config };
+        sendToMain({ type: 'SET_CONFIG', config });
+        renderHudState();
+      }
+      sendToMain({ type: 'REQUEST_STATE' });
+    });
+
+  connectMlPort();
+})();
