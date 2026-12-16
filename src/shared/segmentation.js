@@ -64,11 +64,25 @@ export class SegmentationManager {
     if (this.width === width && this.height === height && this.cleanPlateCanvas.width === width) {
       return;
     }
+
+    // Preserve existing Clean Plate image across resolution changes (e.g. GPU 720p <-> CPU 540p <-> Lite 480p)!
+    let savedPlate = null;
+    if (this.hasManualCleanPlate && this.cleanPlateCanvas.width > 0 && this.cleanPlateCanvas.height > 0) {
+      savedPlate = document.createElement('canvas');
+      savedPlate.width = this.cleanPlateCanvas.width;
+      savedPlate.height = this.cleanPlateCanvas.height;
+      savedPlate.getContext('2d').drawImage(this.cleanPlateCanvas, 0, 0);
+    }
+
     this.width = width;
     this.height = height;
 
     this.cleanPlateCanvas.width = width;
     this.cleanPlateCanvas.height = height;
+    if (savedPlate) {
+      this.cleanPlateCtx.drawImage(savedPlate, 0, 0, width, height);
+    }
+
     this.autoPlateCanvas.width = width;
     this.autoPlateCanvas.height = height;
     this.maskFullCanvas.width = width;

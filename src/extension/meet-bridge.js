@@ -673,7 +673,7 @@ import {
       ['auto', 'Auto (GPU/CPU)'],
       ['gpu', 'GPU (WebGL)'],
       ['cpu', 'CPU (No GPU)'],
-      ['lite', 'Lite (Zero ML)'],
+      ['lite', 'Lite (Hotkeys, 0% ML)'],
     ]) {
       const opt = document.createElement('option');
       opt.value = val;
