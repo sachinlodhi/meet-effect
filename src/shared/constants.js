@@ -313,8 +313,8 @@ export const DEFAULT_CONFIG = {
   gestureEnabled: true,
   gestureArmed: false,
   gestureAlwaysOn: false,
-  gestureMode: 'safe-triggers', // 'safe-triggers' | 'snap-only' | 'shinobi-only' | 'clap-only' | 'active-effect' | 'per-effect'
-  gestureHoldMs: 650,
+  gestureMode: 'safe-triggers', // 'safe-triggers' (Snap + V-Sign) | 'snap-only' | 'shinobi-only' | 'clap-only' | 'active-effect' | 'per-effect'
+  gestureHoldMs: 900,
   mlSegmentation: true,
   triggerDelayMs: 0,
   debugOverlay: false,

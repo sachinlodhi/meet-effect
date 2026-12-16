@@ -697,7 +697,7 @@ import {
     const gModeSel = document.createElement('select');
     gModeSel.className = 'select';
     for (const [val, txt] of [
-      ['safe-triggers', 'Snap + V-Sign + Clap'],
+      ['safe-triggers', 'Snap + V-Sign (Strict)'],
       ['snap-only', 'Real Snap Only'],
       ['shinobi-only', 'V-Sign / Shinobi Only'],
       ['clap-only', '2-Hand Clap Only'],

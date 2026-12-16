@@ -77,8 +77,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'GET_CONFIG') {
     chrome.storage.local.get('meetVanishConfig').then(async (res) => {
       let saved = res.meetVanishConfig || {};
-      if (saved._v !== 3) {
-        saved = { ...DEFAULT_CONFIG, ...saved, gestureMode: 'safe-triggers', gestureHoldMs: 650, _v: 3 };
+      if (saved._v !== 4) {
+        saved = { ...DEFAULT_CONFIG, ...saved, gestureMode: 'safe-triggers', gestureHoldMs: 900, _v: 4 };
         await chrome.storage.local.set({ meetVanishConfig: saved });
       }
       sendResponse({ config: { ...DEFAULT_CONFIG, ...saved } });
