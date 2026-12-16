@@ -262,7 +262,13 @@ import {
     } else if (upper === 'R') {
       e.preventDefault();
       sendToMain({ type: 'RESET_EFFECT' });
-      showToast('Back in frame!');
+      showToast('Reappearing...');
+    } else if (upper === 'H') {
+      e.preventDefault();
+      const host = document.getElementById('meet-vanish-hud-host');
+      if (host) {
+        host.style.display = host.style.display === 'none' ? '' : 'none';
+      }
     }
   });
 
@@ -281,9 +287,23 @@ import {
   function buildHud() {
     if (document.getElementById('meet-vanish-hud-host')) return;
 
+    // Default to TOP-LEFT so we NEVER cover Google Meet's top-right "Admit guest" / Gemini buttons!
+    let savedLeft = 16;
+    let savedTop = 14;
+    try {
+      const raw = localStorage.getItem('meetVanishHudPos');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.left === 'number' && typeof parsed.top === 'number') {
+          savedLeft = Math.max(8, Math.min(window.innerWidth - 140, parsed.left));
+          savedTop = Math.max(8, Math.min(window.innerHeight - 60, parsed.top));
+        }
+      }
+    } catch (_) {}
+
     const host = document.createElement('div');
     host.id = 'meet-vanish-hud-host';
-    host.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
+    host.style.cssText = `position:fixed;top:${savedTop}px;left:${savedLeft}px;z-index:2147483647;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;`;
     document.documentElement.appendChild(host);
 
     const shadow = host.attachShadow({ mode: 'open' });
@@ -291,7 +311,7 @@ import {
     const style = document.createElement('style');
     style.textContent = `
       * { box-sizing: border-box; user-select: none; }
-      .wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+      .wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
       .pill {
         display: inline-flex; align-items: center; gap: 8px;
         padding: 7px 12px; border-radius: 999px;
@@ -299,9 +319,11 @@ import {
         border: 1px solid rgba(255, 255, 255, 0.14);
         backdrop-filter: blur(12px);
         color: #f8fafc; font-size: 12px; font-weight: 600;
-        cursor: pointer; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+        cursor: grab; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
         transition: transform 0.14s ease, border-color 0.2s ease;
+        touch-action: none;
       }
+      .pill:active { cursor: grabbing; }
       .pill:hover { transform: translateY(-1px); border-color: rgba(245, 158, 11, 0.65); }
       .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
       .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
@@ -417,15 +439,64 @@ import {
     wrap.className = 'wrap';
     shadow.appendChild(wrap);
 
-    // Compact floating pill
+    // Shared drag helper for BOTH the collapsed pill AND the expanded header!
+    function attachDrag(handleEl, onClickWithoutDrag = null) {
+      let dragging = false;
+      let moved = false;
+      let startX = 0;
+      let startY = 0;
+      let origLeft = 16;
+      let origTop = 14;
+
+      handleEl.addEventListener('pointerdown', (ev) => {
+        if (ev.target && ev.target.classList && ev.target.classList.contains('close-btn')) return;
+        dragging = true;
+        moved = false;
+        startX = ev.clientX;
+        startY = ev.clientY;
+        origLeft = parseFloat(host.style.left) || 16;
+        origTop = parseFloat(host.style.top) || 14;
+        handleEl.setPointerCapture(ev.pointerId);
+      });
+
+      handleEl.addEventListener('pointermove', (ev) => {
+        if (!dragging) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (Math.hypot(dx, dy) > 4) moved = true;
+        if (!moved) return;
+        const nextLeft = Math.max(8, Math.min(window.innerWidth - 110, origLeft + dx));
+        const nextTop = Math.max(8, Math.min(window.innerHeight - 44, origTop + dy));
+        host.style.left = `${nextLeft}px`;
+        host.style.top = `${nextTop}px`;
+      });
+
+      handleEl.addEventListener('pointerup', () => {
+        if (!dragging) return;
+        dragging = false;
+        if (moved) {
+          try {
+            localStorage.setItem(
+              'meetVanishHudPos',
+              JSON.stringify({ left: parseFloat(host.style.left) || 16, top: parseFloat(host.style.top) || 14 })
+            );
+          } catch (_) {}
+        } else if (onClickWithoutDrag) {
+          onClickWithoutDrag();
+        }
+      });
+    }
+
+    // Compact floating pill (draggable anywhere + click to expand!)
     const pill = document.createElement('button');
     pill.className = 'pill';
+    pill.title = 'Click to open MeetVanish • Drag to move • Ctrl+Shift+H to hide';
     const pillDot = document.createElement('span');
     pillDot.className = 'dot';
     const pillLabel = document.createElement('span');
     pillLabel.textContent = 'MeetVanish';
     pill.append(pillDot, pillLabel);
-    pill.addEventListener('click', () => {
+    attachDrag(pill, () => {
       hudExpanded = !hudExpanded;
       panel.classList.toggle('open', hudExpanded);
     });
@@ -451,25 +522,7 @@ import {
     header.append(title, closeBtn);
     panel.appendChild(header);
 
-    // Draggable HUD via header
-    let dragging = false, startX = 0, startY = 0, origRight = 16, origTop = 16;
-    header.addEventListener('pointerdown', (ev) => {
-      if (ev.target === closeBtn) return;
-      dragging = true;
-      startX = ev.clientX;
-      startY = ev.clientY;
-      origRight = parseFloat(host.style.right) || 16;
-      origTop = parseFloat(host.style.top) || 16;
-      header.setPointerCapture(ev.pointerId);
-    });
-    header.addEventListener('pointermove', (ev) => {
-      if (!dragging) return;
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
-      host.style.right = `${Math.max(8, origRight - dx)}px`;
-      host.style.top = `${Math.max(8, origTop + dy)}px`;
-    });
-    header.addEventListener('pointerup', () => { dragging = false; });
+    attachDrag(header);
 
     // Status badges
     const statusRow = document.createElement('div');

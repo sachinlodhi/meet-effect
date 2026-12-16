@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MeetVanish — Cinematic Google Meet Exit Effects",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Vanish from Google Meet with Thanos snap disintegration, Power Rangers teleport, Anime body flicker + log, Matrix code rain, or CRT power-off — powered by local MediaPipe segmentation & hand gestures.",
   "icons": {
     "16": "icons/icon-16.png",
