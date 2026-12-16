@@ -89,6 +89,7 @@ Once vanished (when **Auto-leave** is OFF), MeetVanish quietly watches for your 
 - `Ctrl+Shift+B` — Capture 3-second Clean Plate (empty chair background)
 - `Ctrl+Shift+G` — Arm / Disarm hand gesture trigger
 - `Ctrl+Shift+R` — Reappear / Reset camera feed
+- `Ctrl+Shift+P` — Master Pause / Enable MeetVanish (0% ML bypass mode)
 - `Ctrl+Shift+H` — Hide / Show the floating MeetVanish HUD pill
 
 ---

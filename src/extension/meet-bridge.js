@@ -59,8 +59,25 @@ import {
     window.postMessage({ source: MSG_SOURCE_BRIDGE, ...payload }, '*');
   }
 
+  function disconnectMlPort() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (mlPort) {
+      try { mlPort.disconnect(); } catch (_) {}
+      mlPort = null;
+    }
+  }
+
   function saveAndSyncConfig(partial) {
     config = { ...config, ...partial };
+    if (config.enabled === false) {
+      config.gestureArmed = false;
+      disconnectMlPort();
+    } else if (partial.enabled === true && (!IS_WHATSAPP || latestState.cameraHooked) && !mlPort) {
+      connectMlPort();
+    }
     sendToMain({ type: 'SET_CONFIG', config });
     safeSendMessage({ type: 'SET_CONFIG', config: partial });
     if (partial.computeMode !== undefined && mlPort) {
@@ -73,7 +90,7 @@ import {
 
   // ---- Offscreen MediaPipe ML Worker Connection ----
   async function connectMlPort() {
-    if (mlPort || !isExtAlive()) return;
+    if (mlPort || !isExtAlive() || config.enabled === false) return;
     try {
       const resp = await safeSendMessage({ type: 'ENSURE_OFFSCREEN' });
       if (!resp || !resp.ok || !isExtAlive()) return;
@@ -233,7 +250,14 @@ import {
     if (!msg) return false;
     if (msg.type === 'CONFIG_UPDATED' && msg.config) {
       const prevCompute = config.computeMode;
+      const prevEnabled = config.enabled;
       config = { ...config, ...msg.config };
+      if (config.enabled === false) {
+        config.gestureArmed = false;
+        disconnectMlPort();
+      } else if (prevEnabled === false && (!IS_WHATSAPP || latestState.cameraHooked) && !mlPort) {
+        connectMlPort();
+      }
       sendToMain({ type: 'SET_CONFIG', config });
       if (config.computeMode !== prevCompute && mlPort) {
         try {
@@ -277,6 +301,38 @@ import {
     const isAltCombo = e.altKey && !e.ctrlKey;
     if (!isCtrlCombo && !isAltCombo) return;
 
+    const upper = (e.key || '').toUpperCase();
+
+    // Ctrl+Shift+P -> Master Pause / Enable MeetVanish (works even when disabled!)
+    if (isCtrlCombo && upper === 'P') {
+      e.preventDefault();
+      const next = !config.enabled;
+      saveAndSyncConfig({ enabled: next, gestureArmed: false });
+      showToast(next ? 'MeetVanish ENABLED' : 'MeetVanish DISABLED (Bypass Mode)');
+      return;
+    }
+
+    // Ctrl+Shift+H -> Hide / Show floating HUD pill (works even when disabled!)
+    if (isCtrlCombo && upper === 'H') {
+      e.preventDefault();
+      const host = document.getElementById('meet-vanish-hud-host');
+      if (host) {
+        const currentlyHidden = host.style.display === 'none';
+        if (currentlyHidden) {
+          userHidHud = false;
+          userForcedHudVisible = true;
+        } else {
+          userHidHud = true;
+          userForcedHudVisible = false;
+        }
+        syncHudHostVisibility();
+      }
+      return;
+    }
+
+    // Ignore all effect/gesture hotkeys while disabled!
+    if (!config.enabled) return;
+
     // Ctrl+Shift+1..0 (first 10) or Alt+Shift+1..8 (anime pack)
     const modWanted = isAltCombo ? 'alt' : 'ctrl';
     const matched = EFFECTS.find(
@@ -291,7 +347,6 @@ import {
     }
 
     if (!isCtrlCombo) return;
-    const upper = (e.key || '').toUpperCase();
     if (upper === 'V') {
       e.preventDefault();
       sendToMain({ type: 'TRIGGER_EFFECT', effectId: config.activeEffect });
@@ -308,20 +363,6 @@ import {
       e.preventDefault();
       sendToMain({ type: 'RESET_EFFECT' });
       showToast('Reappearing...');
-    } else if (upper === 'H') {
-      e.preventDefault();
-      const host = document.getElementById('meet-vanish-hud-host');
-      if (host) {
-        const currentlyHidden = host.style.display === 'none';
-        if (currentlyHidden) {
-          userHidHud = false;
-          userForcedHudVisible = true;
-        } else {
-          userHidHud = true;
-          userForcedHudVisible = false;
-        }
-        syncHudHostVisibility();
-      }
     }
   });
 
@@ -393,7 +434,24 @@ import {
         display: none; flex-direction: column; gap: 10px;
       }
       .panel.open { display: flex; }
-      .header { display: flex; align-items: center; justify-content: space-between; cursor: grab; }
+      .header { display: flex; align-items: center; justify-content: space-between; cursor: grab; gap: 8px; }
+      .header-actions { display: flex; align-items: center; gap: 6px; }
+      .power-btn {
+        padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(34, 197, 94, 0.45);
+        background: rgba(34, 197, 94, 0.18); color: #86efac;
+        font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; cursor: pointer;
+      }
+      .power-btn.off {
+        border-color: rgba(148, 163, 184, 0.35); background: rgba(148, 163, 184, 0.14); color: #94a3b8;
+      }
+      .panel.disabled-state .deck-body { opacity: 0.38; pointer-events: none; }
+      .deck-body { display: flex; flex-direction: column; gap: 10px; }
+      .disabled-note {
+        display: none; padding: 7px 9px; border-radius: 9px;
+        background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.22);
+        color: #cbd5e1; font-size: 11px; text-align: center;
+      }
+      .panel.disabled-state .disabled-note { display: block; }
       .title { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: #fff; display: flex; align-items: center; gap: 6px; }
       .close-btn {
         background: rgba(255,255,255,0.08); border: none; color: #cbd5e1;
@@ -502,7 +560,7 @@ import {
       let origTop = 14;
 
       handleEl.addEventListener('pointerdown', (ev) => {
-        if (ev.target && ev.target.classList && ev.target.classList.contains('close-btn')) return;
+        if (ev.target && ev.target.closest && ev.target.closest('.close-btn, .power-btn')) return;
         dragging = true;
         moved = false;
         startX = ev.clientX;
@@ -565,6 +623,18 @@ import {
     const title = document.createElement('div');
     title.className = 'title';
     title.textContent = 'MeetVanish Director';
+    const headerActions = document.createElement('div');
+    headerActions.className = 'header-actions';
+    const powerBtn = document.createElement('button');
+    powerBtn.className = 'power-btn';
+    powerBtn.textContent = 'ON';
+    powerBtn.title = 'Disable / Enable MeetVanish completely (Ctrl+Shift+P)';
+    powerBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const next = !config.enabled;
+      saveAndSyncConfig({ enabled: next, gestureArmed: false });
+      showToast(next ? 'MeetVanish ENABLED' : 'MeetVanish DISABLED (Bypass Mode)');
+    });
     const closeBtn = document.createElement('button');
     closeBtn.className = 'close-btn';
     closeBtn.textContent = '−';
@@ -572,8 +642,18 @@ import {
       hudExpanded = false;
       panel.classList.remove('open');
     });
-    header.append(title, closeBtn);
+    headerActions.append(powerBtn, closeBtn);
+    header.append(title, headerActions);
     panel.appendChild(header);
+
+    const disabledNote = document.createElement('div');
+    disabledNote.className = 'disabled-note';
+    disabledNote.textContent = 'MeetVanish is OFF — 0% ML, gestures & hotkeys paused (Ctrl+Shift+P to resume)';
+    panel.appendChild(disabledNote);
+
+    const deckBody = document.createElement('div');
+    deckBody.className = 'deck-body';
+    panel.appendChild(deckBody);
 
     attachDrag(header);
 
@@ -587,12 +667,12 @@ import {
     const plateBadge = document.createElement('span');
     plateBadge.className = 'badge';
     statusRow.append(camBadge, mlBadge, plateBadge);
-    panel.appendChild(statusRow);
+    deckBody.appendChild(statusRow);
 
     // Clean plate countdown banner
     const countdownBanner = document.createElement('div');
     countdownBanner.className = 'countdown-banner';
-    panel.appendChild(countdownBanner);
+    deckBody.appendChild(countdownBanner);
 
     // Gesture live progress bar
     const gestureBar = document.createElement('div');
@@ -608,7 +688,7 @@ import {
     gFill.className = 'g-fill';
     gTrack.appendChild(gFill);
     gestureBar.append(gLabel, gTrack);
-    panel.appendChild(gestureBar);
+    deckBody.appendChild(gestureBar);
 
     // Category filter tabs (All / Anime / Cinema)
     let activeCategory = 'all';
@@ -647,7 +727,7 @@ import {
       catTabs.appendChild(cb);
       catBtns.set(c.id, cb);
     }
-    panel.appendChild(catTabs);
+    deckBody.appendChild(catTabs);
 
     for (const ef of EFFECTS) {
       const b = document.createElement('button');
@@ -668,7 +748,7 @@ import {
       grid.appendChild(b);
       efButtons.set(ef.id, b);
     }
-    panel.appendChild(grid);
+    deckBody.appendChild(grid);
 
     // Main VANISH / REAPPEAR + Arm Gesture action row
     const actionRow = document.createElement('div');
@@ -692,7 +772,7 @@ import {
       saveAndSyncConfig({ gestureArmed: !config.gestureArmed });
     });
     actionRow.append(triggerBtn, armBtn);
-    panel.appendChild(actionRow);
+    deckBody.appendChild(actionRow);
 
     // Clean Plate + Test Studio row
     const utilRow = document.createElement('div');
@@ -713,7 +793,7 @@ import {
       safeSendMessage({ type: 'OPEN_PLAYGROUND' });
     });
     utilRow.append(plateBtn, studioBtn);
-    panel.appendChild(utilRow);
+    deckBody.appendChild(utilRow);
 
     // Toggles section
     const toggles = document.createElement('div');
@@ -817,7 +897,7 @@ import {
     colorRow.append(cLbl, swatches);
     toggles.appendChild(colorRow);
 
-    panel.appendChild(toggles);
+    deckBody.appendChild(toggles);
 
     // Toast feedback banner
     const toast = document.createElement('div');
@@ -825,6 +905,8 @@ import {
     wrap.appendChild(toast);
 
     hudRefs = {
+      panel,
+      powerBtn,
       pillDot,
       pillLabel,
       camBadge,
@@ -855,6 +937,8 @@ import {
     if (!hudRefs) return;
 
     const {
+      panel,
+      powerBtn,
       pillDot,
       pillLabel,
       camBadge,
@@ -878,11 +962,19 @@ import {
     } = hudRefs;
 
     const activeEf = EFFECTS.find((e) => e.id === config.activeEffect) || EFFECTS[0];
-    const isArmed = config.gestureEnabled && (config.gestureArmed || config.gestureAlwaysOn);
+    const isEnabled = config.enabled !== false;
+    const isArmed = isEnabled && config.gestureEnabled && (config.gestureArmed || config.gestureAlwaysOn);
+
+    // Master power state
+    panel.classList.toggle('disabled-state', !isEnabled);
+    powerBtn.classList.toggle('off', !isEnabled);
+    powerBtn.textContent = isEnabled ? 'ON' : 'OFF';
 
     // Pill indicator
     pillDot.className = 'dot';
-    if (latestState.phase === 'playing' || latestState.phase === 'vanished') {
+    if (!isEnabled) {
+      pillLabel.textContent = 'MeetVanish • OFF';
+    } else if (latestState.phase === 'playing' || latestState.phase === 'vanished') {
       pillDot.classList.add('vanished');
       pillLabel.textContent = 'VANISHED • Snap/Palm to Return';
     } else if (latestState.phase === 'reappearing') {
@@ -978,12 +1070,11 @@ import {
         config = { ...DEFAULT_CONFIG, ...res.config };
         sendToMain({ type: 'SET_CONFIG', config });
         renderHudState();
+        // On Google Meet, pre-warm MediaPipe ML only if plugin is enabled!
+        if (!IS_WHATSAPP && config.enabled !== false) {
+          connectMlPort();
+        }
       }
       sendToMain({ type: 'REQUEST_STATE' });
     });
-
-  // On Google Meet, pre-warm MediaPipe ML right away; on WhatsApp Web, wait lazily until a call grabs the camera!
-  if (!IS_WHATSAPP) {
-    connectMlPort();
-  }
 })();

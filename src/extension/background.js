@@ -45,11 +45,30 @@ async function ensureOffscreenDocument() {
   return true;
 }
 
+async function syncActionBadge(enabled) {
+  try {
+    if (enabled === false) {
+      await chrome.action.setBadgeText({ text: 'OFF' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#475569' });
+    } else {
+      await chrome.action.setBadgeText({ text: '' });
+    }
+  } catch (_) {}
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   const stored = await chrome.storage.local.get('meetVanishConfig');
   if (!stored.meetVanishConfig) {
-    await chrome.storage.local.set({ meetVanishConfig: DEFAULT_CONFIG });
+    await chrome.storage.local.set({ meetVanishConfig: { ...DEFAULT_CONFIG, _v: 5 } });
+    syncActionBadge(true);
+  } else {
+    syncActionBadge(stored.meetVanishConfig.enabled !== false);
   }
+});
+
+chrome.runtime.onStartup?.addListener(async () => {
+  const stored = await chrome.storage.local.get('meetVanishConfig');
+  syncActionBadge(stored.meetVanishConfig?.enabled !== false);
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -77,11 +96,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'GET_CONFIG') {
     chrome.storage.local.get('meetVanishConfig').then(async (res) => {
       let saved = res.meetVanishConfig || {};
-      if (saved._v !== 4) {
-        saved = { ...DEFAULT_CONFIG, ...saved, gestureMode: 'safe-triggers', gestureHoldMs: 900, _v: 4 };
+      if (saved._v !== 5) {
+        saved = {
+          ...DEFAULT_CONFIG,
+          ...saved,
+          gestureMode: 'safe-triggers',
+          gestureHoldMs: 900,
+          gestureAlwaysOn: false,
+          gestureArmed: false,
+          _v: 5,
+        };
         await chrome.storage.local.set({ meetVanishConfig: saved });
       }
-      sendResponse({ config: { ...DEFAULT_CONFIG, ...saved } });
+      // Never start a fresh page/call pre-armed!
+      const finalCfg = { ...DEFAULT_CONFIG, ...saved, gestureArmed: false };
+      syncActionBadge(finalCfg.enabled !== false);
+      sendResponse({ config: finalCfg });
     });
     return true;
   }
@@ -89,7 +119,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'SET_CONFIG') {
     chrome.storage.local.get('meetVanishConfig').then(async (res) => {
       const merged = { ...DEFAULT_CONFIG, ...(res.meetVanishConfig || {}), ...(msg.config || {}) };
-      await chrome.storage.local.set({ meetVanishConfig: merged });
+      // Never persist temporary arm state to storage
+      const toPersist = { ...merged, gestureArmed: false };
+      await chrome.storage.local.set({ meetVanishConfig: toPersist });
+      syncActionBadge(merged.enabled !== false);
       // Notify any active Google Meet or WhatsApp Web tabs
       const tabs = await chrome.tabs.query({
         url: ['https://meet.google.com/*', 'https://web.whatsapp.com/*'],

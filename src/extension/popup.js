@@ -1,5 +1,10 @@
 import { EFFECTS, DEFAULT_CONFIG } from '../shared/constants.js';
 
+const powerBar = document.getElementById('powerBar');
+const powerTitle = document.getElementById('powerTitle');
+const powerSub = document.getElementById('powerSub');
+const btnPower = document.getElementById('btnPower');
+const bodyControls = document.getElementById('bodyControls');
 const effectsList = document.getElementById('effectsList');
 const catTabs = document.getElementById('catTabs');
 const meetStatus = document.getElementById('meetStatus');
@@ -49,10 +54,27 @@ async function updateConfig(partial) {
 }
 
 function syncCheckboxes() {
+  const isEnabled = config.enabled !== false;
+  if (powerBar) powerBar.classList.toggle('off', !isEnabled);
+  if (bodyControls) bodyControls.classList.toggle('off', !isEnabled);
+  if (btnPower) btnPower.textContent = isEnabled ? 'ON' : 'OFF';
+  if (powerTitle) powerTitle.textContent = isEnabled ? 'MeetVanish Active' : 'MeetVanish Disabled';
+  if (powerSub) {
+    powerSub.textContent = isEnabled
+      ? 'Click OFF to pause all effects & ML (Ctrl+Shift+P)'
+      : 'Bypass mode — 0% ML, gestures & hotkeys paused';
+  }
   chkAutoLeave.checked = Boolean(config.autoLeave);
   chkSfx.checked = Boolean(config.sfxEnabled);
   chkAlwaysHands.checked = Boolean(config.gestureAlwaysOn);
   if (selCompute) selCompute.value = config.computeMode || 'auto';
+}
+
+if (btnPower) {
+  btnPower.addEventListener('click', () => {
+    const next = config.enabled === false;
+    updateConfig({ enabled: next, gestureArmed: false });
+  });
 }
 
 chkAutoLeave.addEventListener('change', () => updateConfig({ autoLeave: chkAutoLeave.checked }));

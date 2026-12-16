@@ -81,7 +81,13 @@ export class RenderEngine {
 
   setConfig(partial) {
     const prevMode = this.config.computeMode;
+    const prevEnabled = this.config.enabled;
     this.config = { ...this.config, ...partial };
+    // Master disable: immediately restore raw live feed & clear gestures/effects!
+    if (prevEnabled && this.config.enabled === false) {
+      this.config.gestureArmed = false;
+      this.reset(true);
+    }
     if (partial.computeMode !== undefined && partial.computeMode !== prevMode) {
       this.computeProfile = resolveComputeProfile(this.config.computeMode, this.hwProfile);
       this.mlIntervalMs = this.computeProfile.mlIntervalMs;
@@ -160,6 +166,7 @@ export class RenderEngine {
 
   // Receive ML segmentation mask + 21-point hand landmarks
   applyMlResult({ mask, maskWidth, maskHeight, hands }) {
+    if (!this.config.enabled) return;
     if (mask && maskWidth && maskHeight) {
       this.segmentation.updateMlMask(mask, maskWidth, maskHeight);
     }
@@ -346,6 +353,15 @@ export class RenderEngine {
 
     // 1. Copy latest live frame
     this.liveCtx.drawImage(this.source, 0, 0, this.width, this.height);
+
+    // Master OFF / Bypass: pure zero-overhead raw camera pass-through (0% ML, 0% segmentation, 0% gestures!)
+    if (!this.config.enabled) {
+      this.outputCtx.drawImage(this.liveCanvas, 0, 0, this.width, this.height);
+      if (now - this._lastStateEmitMs > 400) {
+        this._emitState(false);
+      }
+      return;
+    }
 
     // 2. Clean-plate countdown check
     if (this.plateCountdownEndMs > 0) {
